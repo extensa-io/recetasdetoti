@@ -1,0 +1,110 @@
+/* Main Container */
+.main {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  padding: 0;
+}
+
+/* Navigation Bar */
+.nav {
+  background-color: white;
+  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  padding: 1rem 1.5rem;
+}
+
+.navContainer {
+  max-width: 80rem;
+  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.navTitle {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  color: var(--primary-500);
+}
+
+/* Hero Section */
+.hero {
+  flex: 1 1 0%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6rem;
+  background: linear-gradient(to bottom right, var(--primary-50), var(--secondary-50), var(--accent-50));
+}
+
+.heroContent {
+  text-align: center;
+}
+
+.heroTitle {
+  font-size: 3.75rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--primary-500);
+  margin-bottom: 1rem;
+}
+
+.heroSubtitle {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  color: var(--chocolate-700);
+  margin-bottom: 2rem;
+}
+
+/* Features Section */
+.features {
+  display: flex;
+  gap: 1rem;
+  justify-content: center;
+  margin-bottom: 3rem;
+}
+
+.featureCard {
+  background-color: white;
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  padding: 1.5rem;
+  max-width: 20rem;
+}
+
+.featureTitle {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.featureTitlePrimary {
+  color: var(--primary-600);
+}
+
+.featureTitleSecondary {
+  color: var(--secondary-600);
+}
+
+.featureTitleAccent {
+  color: var(--accent-600);
+}
+
+.featureDescription {
+  color: var(--chocolate-600);
+}
+
+/* Call to Action */
+.cta {
+  margin-top: 2rem;
+}
+
+.ctaText {
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  color: var(--chocolate-700);
+  margin-bottom: 1rem;
+}

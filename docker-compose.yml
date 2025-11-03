@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   mongodb:
     image: mongodb/mongodb-atlas-local:latest
@@ -37,7 +35,10 @@ services:
       - NODE_ENV=development
       - MONGODB_URI=mongodb://mongodb:27017/recetas-de-toti
       - MONGODB_DATABASE=recetas-de-toti
-      - JWT_SECRET=${JWT_SECRET:-your_jwt_secret_here}
+      - NEXTAUTH_URL=http://localhost:3000
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-your_nextauth_secret_here}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
     ports:
       - "3000:3000"

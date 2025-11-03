@@ -17,17 +17,22 @@ export interface Recipe {
 }
 
 export interface User {
-  _id?: string;
+  id: string;
   email: string;
-  name: string;
-  password: string;
+  name?: string | null;
+  image?: string | null;
+  emailVerified?: Date | null;
+  authorization?: {
+    isApproved: boolean;
+    isAdmin: boolean;
+    approvedAt?: Date;
+    approvedBy?: string;
+  };
   preferences?: {
     cuisine?: string[];
     dietaryRestrictions?: string[];
     preferredLanguage?: 'en' | 'es';
   };
-  createdAt?: Date;
-  updatedAt?: Date;
 }
 
 export interface SearchRequest {
