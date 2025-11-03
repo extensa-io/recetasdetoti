@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDb } from '@/lib/mongodb';
-import { Recipe } from '@/types';
+import { IRecipe } from '@/server/models/recipe.model';
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,16 +14,14 @@ export async function POST(request: NextRequest) {
     }
 
     const db = await getDb();
-    const recipes = db.collection<Recipe>('recipes');
+    const recipes = db.collection<IRecipe>('recipes');
 
     // For now, we'll use MongoDB's text search
     // In production, you'd implement vector embeddings and similarity search
     const results = await recipes
-      .find(
-        { $text: { $search: query } },
-        { score: { $meta: 'textScore' } }
-      )
-      .sort({ score: { $meta: 'textScore' } })
+      .find({ $text: { $search: query } })
+      .project({ score: { $meta: 'textScore' } })
+      .sort({ score: { $meta: 'textScore' } } as any)
       .limit(limit)
       .toArray();
 

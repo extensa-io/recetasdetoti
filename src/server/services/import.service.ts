@@ -1,8 +1,12 @@
 import { RecipeService } from './recipe.service';
 import { EmbeddingService } from './embedding.service';
 import { IRecipe } from '@/server/models/recipe.model';
-import fs from 'fs';
-import path from 'path';
+
+export interface MarkdownRecipe {
+  title: string;
+  content: string;
+  filename: string;
+}
 
 export class ImportService {
   private recipeService: RecipeService;
@@ -13,7 +17,12 @@ export class ImportService {
     this.embeddingService = new EmbeddingService();
   }
 
-  async importMarkdownRecipes(markdownDir: string = 'assets/md'): Promise<{
+  /**
+   * Import recipes from an array of markdown data
+   * @param recipes - Array of recipe markdown data with title and content
+   * @returns Import results with counts and errors
+   */
+  async importMarkdownRecipes(recipes: MarkdownRecipe[]): Promise<{
     imported: number;
     skipped: number;
     errors: Array<{ file: string; error: string }>;
@@ -24,82 +33,83 @@ export class ImportService {
       errors: [] as Array<{ file: string; error: string }>
     };
 
-    try {
-      const mdDir = path.join(process.cwd(), markdownDir);
-      
-      if (!fs.existsSync(mdDir)) {
-        throw new Error(`Directory ${mdDir} does not exist`);
-      }
+    console.log(`Processing ${recipes.length} recipes...`);
 
-      const files = fs.readdirSync(mdDir).filter(file => file.endsWith('.md'));
-      
-      console.log(`Found ${files.length} markdown files to import`);
+    for (const recipe of recipes) {
+      try {
+        const { title, content, filename } = recipe;
 
-      for (const file of files) {
-        try {
-          const filePath = path.join(mdDir, file);
-          const content = fs.readFileSync(filePath, 'utf8');
-          
-          // Extract title from filename
-          const title = file.replace('.md', '').replace(/_/g, ' ');
-          
-          // Check if recipe already exists
-          const existingRecipe = await this.recipeService.getRecipeByTitle(title);
-          if (existingRecipe) {
-            console.log(`Skipping ${title} - already exists`);
-            results.skipped++;
-            continue;
-          }
-
-          // Parse metadata from content
-          const metadata = this.parseRecipeMetadata(content, title);
-
-          // Generate embeddings for recipe content
-          console.log(`Generating embeddings for: ${title}`);
-          let embeddings: number[] | undefined;
-          let searchText: string | undefined;
-
-          try {
-            const embeddingResult = await this.embeddingService.generateRecipeEmbedding(content);
-            embeddings = embeddingResult.embedding;
-
-            // Create search text by combining title and content
-            searchText = `${title} ${content}`.replace(/[#*\n]/g, ' ').replace(/\s+/g, ' ').trim();
-
-            console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens)`);
-          } catch (error) {
-            const errorMsg = error instanceof Error ? error.message : String(error);
-            console.warn(`⚠️ Failed to generate embeddings for ${title}:`, errorMsg);
-          }
-
-          // Create recipe
-          const recipe: Partial<IRecipe> = {
-            title,
-            content,
-            embeddings,
-            searchText,
-            ...metadata,
-            source: 'markdown_import'
-          };
-
-          await this.recipeService.createRecipe(recipe);
-          console.log(`✓ Imported: ${title}`);
-          results.imported++;
-
-        } catch (error) {
-          const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-          console.error(`✗ Error importing ${file}:`, errorMsg);
-          results.errors.push({ file, error: errorMsg });
+        // Check if recipe already exists
+        const existingRecipe = await this.recipeService.getRecipeByTitle(title);
+        if (existingRecipe) {
+          console.log(`Skipping ${title} - already exists`);
+          results.skipped++;
+          continue;
         }
-      }
 
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-      console.error('Import process error:', errorMsg);
-      results.errors.push({ file: 'PROCESS', error: errorMsg });
+        // Parse metadata from content
+        const metadata = this.parseRecipeMetadata(content, title);
+
+        // Generate embeddings for recipe content
+        console.log(`Generating embeddings for: ${title}`);
+        let embeddings: number[] | undefined;
+        let searchText: string | undefined;
+
+        try {
+          const embeddingResult = await this.embeddingService.generateRecipeEmbedding(content);
+          embeddings = embeddingResult.embedding;
+
+          // Create search text by combining title and content
+          searchText = this.generateSearchText(title, content, metadata.tags);
+
+          console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens)`);
+        } catch (error) {
+          const errorMsg = error instanceof Error ? error.message : String(error);
+          console.warn(`⚠️ Failed to generate embeddings for ${title}:`, errorMsg);
+        }
+
+        // Create recipe
+        const now = new Date();
+        const recipeData: Partial<IRecipe> = {
+          title,
+          content,
+          embeddings,
+          searchText,
+          ...metadata,
+          source: 'markdown_import',
+          rating: 0,
+          reviewCount: 0,
+          createdAt: now,
+          updatedAt: now
+        };
+
+        await this.recipeService.createRecipe(recipeData);
+        console.log(`✓ Imported: ${title}`);
+        results.imported++;
+
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        console.error(`✗ Error importing ${recipe.filename}:`, errorMsg);
+        results.errors.push({ file: recipe.filename, error: errorMsg });
+      }
     }
 
     return results;
+  }
+
+  private generateSearchText(title: string, content: string, tags?: string[]): string {
+    // Extract text from markdown content (remove markdown syntax)
+    const cleanContent = content
+      .replace(/#{1,6}\s+/g, '') // Remove headers
+      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1') // Remove bold/italic
+      .replace(/\[(.*?)\]\(.*?\)/g, '$1') // Remove links
+      .replace(/`(.*?)`/g, '$1') // Remove code blocks
+      .replace(/[-*+]\s+/g, '') // Remove list markers
+      .replace(/\d+\.\s+/g, '') // Remove numbered list markers
+      .replace(/\n/g, ' ') // Replace newlines with spaces
+      .trim();
+
+    return `${title} ${cleanContent} ${(tags || []).join(' ')}`.toLowerCase();
   }
 
   private parseRecipeMetadata(content: string, title: string): Partial<IRecipe> {
@@ -145,7 +155,7 @@ export class ImportService {
 
     // Extract tags from content
     const tags: string[] = [];
-    
+
     // Recipe type tags
     const typePatterns = {
       'soup': /soup|broth|bisque|gazpacho|stew/i,
@@ -197,7 +207,7 @@ export class ImportService {
 
   async getImportStats(): Promise<any> {
     const recipeService = new RecipeService();
-    
+
     const [total, imported, byCuisine, byDifficulty] = await Promise.all([
       recipeService.getTotalCount(),
       recipeService.getImportedCount(),

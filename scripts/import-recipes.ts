@@ -1,19 +1,72 @@
 #!/usr/bin/env tsx
 
-import { ImportService } from '../src/server/services/import.service';
-import connectToDatabase from '../src/server/utils/mongoose';
+import { ImportService, MarkdownRecipe } from '../src/server/services/import.service';
+import { getDb } from '../src/lib/mongodb';
+import { ensureRecipeIndexes } from '../src/server/models/recipe.model';
+import fs from 'fs';
+import path from 'path';
+
+/**
+ * Load markdown recipes from a directory
+ * @param markdownDir - Directory containing markdown recipe files
+ * @returns Array of recipe markdown data
+ */
+function loadMarkdownRecipes(markdownDir: string = 'assets/md'): MarkdownRecipe[] {
+  const mdDir = path.join(process.cwd(), markdownDir);
+
+  if (!fs.existsSync(mdDir)) {
+    throw new Error(`Directory ${mdDir} does not exist`);
+  }
+
+  const files = fs.readdirSync(mdDir).filter(file => file.endsWith('.md'));
+  console.log(`Found ${files.length} markdown files in ${markdownDir}\n`);
+
+  const recipes: MarkdownRecipe[] = [];
+
+  for (const file of files) {
+    try {
+      const filePath = path.join(mdDir, file);
+      const content = fs.readFileSync(filePath, 'utf8');
+
+      // Extract title from filename (remove .md extension and replace underscores with spaces)
+      const title = file.replace('.md', '').replace(/_/g, ' ');
+
+      recipes.push({
+        title,
+        content,
+        filename: file
+      });
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : String(error);
+      console.error(`Error loading ${file}:`, errorMsg);
+    }
+  }
+
+  return recipes;
+}
 
 async function main() {
   console.log('🍳 Starting recipe import from markdown files...\n');
 
   try {
-    // Connect to database
-    await connectToDatabase();
+    // Load markdown recipes from files
+    const recipes = loadMarkdownRecipes();
+
+    if (recipes.length === 0) {
+      console.log('⚠️  No recipes found to import');
+      process.exit(0);
+    }
+
+    // Connect to MongoDB
+    const db = await getDb();
     console.log('✅ Connected to MongoDB\n');
+
+    // Ensure indexes are created
+    await ensureRecipeIndexes();
 
     // Import recipes
     const importService = new ImportService();
-    const results = await importService.importMarkdownRecipes();
+    const results = await importService.importMarkdownRecipes(recipes);
 
     // Display results
     console.log('\n📊 Import Results:');
@@ -35,7 +88,7 @@ async function main() {
     const stats = await importService.getImportStats();
     console.log(`Total recipes: ${stats.total}`);
     console.log(`Imported recipes: ${stats.imported}`);
-    
+
     if (stats.byCuisine.length > 0) {
       console.log('\nBy Cuisine:');
       stats.byCuisine.forEach((cuisine: any) => {

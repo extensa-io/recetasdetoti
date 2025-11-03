@@ -23,7 +23,7 @@ export abstract class BaseRepository<T extends { _id?: ObjectId }> {
   async findById(id: string | ObjectId): Promise<T | null> {
     const collection = await this.getCollection();
     const objectId = typeof id === 'string' ? new ObjectId(id) : id;
-    return collection.findOne({ _id: objectId } as Filter<T>);
+    return collection.findOne({ _id: objectId } as Filter<T>) as Promise<T | null>;
   }
 
   async find(
@@ -38,7 +38,7 @@ export abstract class BaseRepository<T extends { _id?: ObjectId }> {
     if (projection) findOptions.projection = projection;
     if (limit) findOptions.limit = limit;
 
-    return collection.find(filter, findOptions).toArray();
+    return collection.find(filter, findOptions).toArray() as Promise<T[]>;
   }
 
   async search(
@@ -69,7 +69,7 @@ export abstract class BaseRepository<T extends { _id?: ObjectId }> {
     }
 
     const [data, total] = await Promise.all([
-      collection.find(filter, findOptions).toArray(),
+      collection.find(filter, findOptions).toArray() as Promise<T[]>,
       collection.countDocuments(filter)
     ]);
 
@@ -116,7 +116,7 @@ export abstract class BaseRepository<T extends { _id?: ObjectId }> {
       { returnDocument: 'after' }
     );
 
-    return result || null;
+    return (result || null) as T | null;
   }
 
   async delete(id: string | ObjectId): Promise<boolean> {

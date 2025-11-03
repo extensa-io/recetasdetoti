@@ -1,6 +1,6 @@
-import { User, IUser } from '@/server/models/user.model';
+import { IUser, getUserCollection } from '@/server/models/user.model';
 import { UserRepository } from '@/server/repositories/user.repository';
-import { Types } from 'mongoose';
+import { ObjectId } from 'mongodb';
 
 export class UserService {
   private userRepo: UserRepository;
@@ -18,7 +18,7 @@ export class UserService {
   }
 
   async createUser(data: Partial<IUser>): Promise<IUser> {
-    return this.userRepo.create(data);
+    return this.userRepo.create(data as IUser);
   }
 
   async updateUser(id: string, data: Partial<IUser>): Promise<IUser | null> {
@@ -26,20 +26,20 @@ export class UserService {
   }
 
   async updatePreferences(
-    userId: string, 
+    userId: string,
     preferences: IUser['preferences']
   ): Promise<IUser | null> {
-    return this.userRepo.update(userId, { preferences });
+    return this.userRepo.update(userId, { preferences } as Partial<IUser>);
   }
 
   async addToSavedRecipes(userId: string, recipeId: string): Promise<IUser | null> {
     const user = await this.getUserById(userId);
     if (!user) return null;
 
-    const recipeObjectId = new Types.ObjectId(recipeId);
-    
+    const recipeObjectId = new ObjectId(recipeId);
+
     // Check if already saved
-    if (user.savedRecipes?.some(id => id.equals(recipeObjectId))) {
+    if (user.savedRecipes?.some(id => id.toString() === recipeObjectId.toString())) {
       return user;
     }
 
@@ -50,7 +50,7 @@ export class UserService {
 
   async removeFromSavedRecipes(userId: string, recipeId: string): Promise<IUser | null> {
     return this.userRepo.update(userId, {
-      $pull: { savedRecipes: new Types.ObjectId(recipeId) }
+      $pull: { savedRecipes: new ObjectId(recipeId) }
     } as any);
   }
 
@@ -58,10 +58,10 @@ export class UserService {
     const user = await this.getUserById(userId);
     if (!user) return null;
 
-    const recipeObjectId = new Types.ObjectId(recipeId);
-    
+    const recipeObjectId = new ObjectId(recipeId);
+
     // Check if already favorited
-    if (user.favoriteRecipes?.some(id => id.equals(recipeObjectId))) {
+    if (user.favoriteRecipes?.some(id => id.toString() === recipeObjectId.toString())) {
       return user;
     }
 
@@ -72,7 +72,7 @@ export class UserService {
 
   async removeFromFavorites(userId: string, recipeId: string): Promise<IUser | null> {
     return this.userRepo.update(userId, {
-      $pull: { favoriteRecipes: new Types.ObjectId(recipeId) }
+      $pull: { favoriteRecipes: new ObjectId(recipeId) }
     } as any);
   }
 
@@ -80,11 +80,11 @@ export class UserService {
     const user = await this.getUserById(userId);
     if (!user) return null;
 
-    const recipeObjectId = new Types.ObjectId(recipeId);
-    
+    const recipeObjectId = new ObjectId(recipeId);
+
     // Remove if already exists (to move to end)
     const filtered = (user.recentlyViewed || []).filter(
-      item => !item.recipeId.equals(recipeObjectId)
+      item => item.recipeId.toString() !== recipeObjectId.toString()
     );
 
     // Add to end
@@ -98,46 +98,35 @@ export class UserService {
 
     return this.userRepo.update(userId, {
       recentlyViewed: trimmed
-    });
+    } as Partial<IUser>);
   }
 
-  async getSavedRecipes(userId: string): Promise<any[]> {
-    const user = await User.findById(userId)
-      .populate('savedRecipes')
-      .exec();
-    
+  async getSavedRecipes(userId: string): Promise<ObjectId[]> {
+    const user = await this.getUserById(userId);
     return user?.savedRecipes || [];
   }
 
-  async getFavoriteRecipes(userId: string): Promise<any[]> {
-    const user = await User.findById(userId)
-      .populate('favoriteRecipes')
-      .exec();
-    
+  async getFavoriteRecipes(userId: string): Promise<ObjectId[]> {
+    const user = await this.getUserById(userId);
     return user?.favoriteRecipes || [];
   }
 
-  async getRecentlyViewedRecipes(userId: string, limit: number = 10): Promise<any[]> {
-    const user = await User.findById(userId)
-      .populate({
-        path: 'recentlyViewed.recipeId',
-        options: { 
-          limit,
-          sort: { 'recentlyViewed.viewedAt': -1 }
-        }
-      })
-      .exec();
-    
-    return user?.recentlyViewed?.map(item => item.recipeId) || [];
+  async getRecentlyViewedRecipes(userId: string, limit: number = 10): Promise<Array<{ recipeId: ObjectId; viewedAt: Date }>> {
+    const user = await this.getUserById(userId);
+    if (!user?.recentlyViewed) return [];
+
+    return user.recentlyViewed
+      .slice(-limit)
+      .reverse();
   }
 
   async addMealPlan(
-    userId: string, 
-    date: Date, 
+    userId: string,
+    date: Date,
     recipeIds: string[]
   ): Promise<IUser | null> {
-    const recipes = recipeIds.map(id => new Types.ObjectId(id));
-    
+    const recipes = recipeIds.map(id => new ObjectId(id));
+
     return this.userRepo.update(userId, {
       $push: {
         mealPlans: {
@@ -148,11 +137,8 @@ export class UserService {
     } as any);
   }
 
-  async getMealPlans(userId: string, startDate?: Date, endDate?: Date): Promise<any[]> {
-    const user = await User.findById(userId)
-      .populate('mealPlans.recipes')
-      .exec();
-    
+  async getMealPlans(userId: string, startDate?: Date, endDate?: Date): Promise<Array<{ date: Date; recipes: ObjectId[] }>> {
+    const user = await this.getUserById(userId);
     if (!user?.mealPlans) return [];
 
     let plans = user.mealPlans;
@@ -184,7 +170,7 @@ export class UserService {
     } as any);
   }
 
-  async getShoppingLists(userId: string): Promise<any[]> {
+  async getShoppingLists(userId: string): Promise<Array<{ name: string; items: string[]; createdAt: Date }>> {
     const user = await this.getUserById(userId);
     return user?.shoppingLists || [];
   }

@@ -1,6 +1,8 @@
-import { Schema, model, models, Document } from 'mongoose';
+import { ObjectId } from 'mongodb';
+import { getDb } from '@/lib/mongodb';
 
-export interface IVerificationToken extends Document {
+export interface IVerificationToken {
+  _id?: ObjectId;
   identifier: string;
   token: string;
   expires: Date;
@@ -8,25 +10,28 @@ export interface IVerificationToken extends Document {
   updatedAt?: Date;
 }
 
-const VerificationTokenSchema = new Schema<IVerificationToken>({
-  identifier: {
-    type: String,
-    required: true
-  },
-  token: {
-    type: String,
-    required: true,
-    unique: true
-  },
-  expires: {
-    type: Date,
-    required: true
-  }
-}, {
-  timestamps: true
-});
+export async function getVerificationTokenCollection() {
+  const db = await getDb();
+  return db.collection<IVerificationToken>('verification_tokens');
+}
 
-// Compound index for identifier + token
-VerificationTokenSchema.index({ identifier: 1, token: 1 }, { unique: true });
+export async function ensureVerificationTokenIndexes() {
+  const collection = await getVerificationTokenCollection();
 
-export const VerificationToken = models.VerificationToken || model<IVerificationToken>('VerificationToken', VerificationTokenSchema);
+  await collection.createIndex(
+    { identifier: 1, token: 1 },
+    { name: 'identifier_token_index', unique: true }
+  );
+
+  await collection.createIndex(
+    { token: 1 },
+    { name: 'token_index', unique: true }
+  );
+
+  await collection.createIndex(
+    { expires: 1 },
+    { name: 'expires_index' }
+  );
+
+  console.log('VerificationToken indexes ensured');
+}

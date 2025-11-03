@@ -1,12 +1,12 @@
-import mongoose from 'mongoose';
+#!/usr/bin/env tsx
+
 import dotenv from 'dotenv';
 import path from 'path';
+import { getDb } from '../src/lib/mongodb';
+import { getUserCollection, ensureUserIndexes } from '../src/server/models/user.model';
 
 // Load environment variables
 dotenv.config({ path: path.join(__dirname, '..', '.env') });
-
-// Import the User model
-import { User } from '../src/server/models';
 
 const ADMIN_EMAIL = 'nestor.daza@gmail.com';
 
@@ -19,12 +19,18 @@ async function setupAdmin() {
     }
 
     console.log('Connecting to MongoDB...');
-    await mongoose.connect(MONGODB_URI);
+    const db = await getDb();
     console.log('Connected to MongoDB');
 
-    // Find or update the admin user
+    // Ensure indexes
+    await ensureUserIndexes();
+
+    // Get user collection
+    const userCollection = await getUserCollection();
+
+    // Find the admin user
     console.log(`Looking for user: ${ADMIN_EMAIL}`);
-    const user = await User.findOne({ email: ADMIN_EMAIL });
+    const user = await userCollection.findOne({ email: ADMIN_EMAIL });
 
     if (!user) {
       console.log(`User ${ADMIN_EMAIL} not found in database.`);
@@ -32,24 +38,30 @@ async function setupAdmin() {
       console.log('After they sign in, run this script again to make them an admin.');
     } else {
       // Update the user to be approved and admin
-      user.authorization = {
-        isApproved: true,
-        isAdmin: true,
-        approvedAt: new Date(),
-        approvedBy: user._id, // Self-approved for first admin
-      };
+      const result = await userCollection.findOneAndUpdate(
+        { email: ADMIN_EMAIL },
+        {
+          $set: {
+            'authorization.isApproved': true,
+            'authorization.isAdmin': true,
+            'authorization.approvedAt': new Date(),
+            'authorization.approvedBy': user._id,
+            updatedAt: new Date()
+          }
+        },
+        { returnDocument: 'after' }
+      );
 
-      await user.save();
-
-      console.log('✅ Admin user updated successfully!');
-      console.log(`User: ${user.name} (${user.email})`);
-      console.log(`Admin: ${user.authorization.isAdmin}`);
-      console.log(`Approved: ${user.authorization.isApproved}`);
+      if (result) {
+        console.log('✅ Admin user updated successfully!');
+        console.log(`User: ${result.name} (${result.email})`);
+        console.log(`Admin: ${result.authorization?.isAdmin}`);
+        console.log(`Approved: ${result.authorization?.isApproved}`);
+      }
     }
 
-    // Close the connection
-    await mongoose.connection.close();
-    console.log('\nDatabase connection closed');
+    console.log('\nAdmin setup completed');
+    process.exit(0);
   } catch (error) {
     console.error('Error setting up admin:', error);
     process.exit(1);

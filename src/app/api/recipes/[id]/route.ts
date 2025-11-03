@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ObjectId } from 'mongodb';
+import { ObjectId, Filter } from 'mongodb';
 import { getDb } from '@/lib/mongodb';
-import { Recipe } from '@/types';
+import { IRecipe } from '@/server/models/recipe.model';
 
 export async function GET(
   request: NextRequest,
@@ -18,9 +18,9 @@ export async function GET(
     }
 
     const db = await getDb();
-    const recipes = db.collection<Recipe>('recipes');
+    const recipes = db.collection<IRecipe>('recipes');
 
-    const recipe = await recipes.findOne({ _id: new ObjectId(id) });
+    const recipe = await recipes.findOne({ _id: new ObjectId(id) } as Filter<IRecipe>);
 
     if (!recipe) {
       return NextResponse.json(
@@ -58,10 +58,10 @@ export async function PUT(
     }
 
     const db = await getDb();
-    const recipes = db.collection<Recipe>('recipes');
+    const recipes = db.collection<IRecipe>('recipes');
 
     const result = await recipes.updateOne(
-      { _id: new ObjectId(id) },
+      { _id: new ObjectId(id) } as Filter<IRecipe>,
       { 
         $set: { 
           ...updateData, 
@@ -105,9 +105,9 @@ export async function DELETE(
     }
 
     const db = await getDb();
-    const recipes = db.collection<Recipe>('recipes');
+    const recipes = db.collection<IRecipe>('recipes');
 
-    const result = await recipes.deleteOne({ _id: new ObjectId(id) });
+    const result = await recipes.deleteOne({ _id: new ObjectId(id) } as Filter<IRecipe>);
 
     if (result.deletedCount === 0) {
       return NextResponse.json(

@@ -13,7 +13,6 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
   ): Promise<PaginatedResult<IRecipe>> {
     // Exclude embeddings by default for performance
     const searchOptions: PaginationOptions = {
-      projection: { embeddings: 0 },
       ...options,
       projection: { embeddings: 0, ...options.projection }
     };

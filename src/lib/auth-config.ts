@@ -2,8 +2,7 @@ import { NextAuthOptions } from 'next-auth';
 import GoogleProvider from 'next-auth/providers/google';
 import { MongoDBAdapter } from '@auth/mongodb-adapter';
 import clientPromise from './mongodb';
-import connectDB from './mongoose';
-import { User } from '@/server/models';
+import { getUserCollection } from '@/server/models/user.model';
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -18,11 +17,11 @@ export const authOptions: NextAuthOptions = {
   },
   callbacks: {
     async signIn({ user, account, profile }) {
-      // Connect to MongoDB using mongoose to access our models
-      await connectDB();
-
       // Check if user is approved
-      const dbUser = await User.findOne({ email: user.email });
+      if (!user.email) return false;
+
+      const userCollection = await getUserCollection();
+      const dbUser = await userCollection.findOne({ email: user.email });
 
       if (!dbUser) {
         // New user - will be created by adapter, but not approved yet
@@ -39,14 +38,15 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, user }) {
       if (session?.user) {
-        // Connect to MongoDB using mongoose to get full user data
-        await connectDB();
-        const dbUser = await User.findOne({ email: user.email });
+        // Get full user data from MongoDB
+        const userCollection = await getUserCollection();
+        const dbUser = await userCollection.findOne({ email: user.email || '' });
 
-        session.user.id = user.id;
+        // Add user ID to session
+        (session.user as any).id = (user as any).id;
 
         if (dbUser?.authorization) {
-          session.user.authorization = {
+          (session.user as any).authorization = {
             isApproved: dbUser.authorization.isApproved,
             isAdmin: dbUser.authorization.isAdmin,
             approvedAt: dbUser.authorization.approvedAt,

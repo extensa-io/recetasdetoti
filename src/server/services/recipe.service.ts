@@ -1,8 +1,8 @@
-import { Recipe, IRecipe } from '@/server/models/recipe.model';
-import { SearchLog } from '@/server/models/search-log.model';
+import { IRecipe, getRecipeCollection } from '@/server/models/recipe.model';
+import { ISearchLog, getSearchLogCollection } from '@/server/models/search-log.model';
 import { RecipeRepository } from '@/server/repositories/recipe.repository';
 import { EmbeddingService } from './embedding.service';
-import { FilterQuery, Schema } from 'mongoose';
+import { Filter, ObjectId } from 'mongodb';
 
 export interface RecipeSearchOptions {
   query?: string;
@@ -70,12 +70,12 @@ export class RecipeService {
   async createRecipe(data: Partial<IRecipe>, userId?: string): Promise<IRecipe> {
     const recipeData: Partial<IRecipe> = {
       ...data,
-      createdBy: userId ? new Schema.Types.ObjectId(userId) : undefined,
+      createdBy: userId ? new ObjectId(userId) : undefined,
       rating: 0,
       reviewCount: 0
     };
 
-    return this.recipeRepo.create(recipeData);
+    return this.recipeRepo.create(recipeData as any);
   }
 
   async updateRecipe(id: string, data: Partial<IRecipe>): Promise<IRecipe | null> {
@@ -123,12 +123,12 @@ export class RecipeService {
     // Find recipes with similar tags and cuisine
     return this.recipeRepo.find(
       {
-        _id: { $ne: recipeId },
+        _id: { $ne: new ObjectId(recipeId) },
         $or: [
           { cuisine: recipe.cuisine },
           { tags: { $in: recipe.tags || [] } }
         ]
-      },
+      } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
         limit
@@ -198,7 +198,8 @@ export class RecipeService {
       const skip = (page - 1) * limit;
       pipeline.push({ $skip: skip }, { $limit: limit });
 
-      const recipes = await Recipe.aggregate(pipeline);
+      const recipeCollection = await getRecipeCollection();
+      const recipes = await recipeCollection.aggregate(pipeline).toArray() as IRecipe[];
       const total = recipes.length; // Approximate, since we're limiting results
 
       // Log search
@@ -313,7 +314,7 @@ export class RecipeService {
     } = options;
 
     // Build filter
-    const filter: FilterQuery<IRecipe> = {};
+    const filter: Filter<IRecipe> = {} as Filter<IRecipe>;
     
     if (query && query.trim()) {
       filter.$text = { $search: query };
@@ -390,7 +391,13 @@ export class RecipeService {
 
   private async logSearch(data: any): Promise<void> {
     try {
-      await SearchLog.create(data);
+      const searchLogCollection = await getSearchLogCollection();
+      const now = new Date();
+      await searchLogCollection.insertOne({
+        ...data,
+        createdAt: now,
+        updatedAt: now
+      });
     } catch (error) {
       console.error('Error logging search:', error);
     }
