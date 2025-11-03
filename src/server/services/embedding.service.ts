@@ -12,7 +12,7 @@ export interface BatchEmbeddingResult {
 
 export class EmbeddingService {
   private client: VoyageAIClient;
-  private model = 'voyage-large-2';
+  private model = 'voyage-multimodal-3';
 
   constructor() {
     this.client = new VoyageAIClient({

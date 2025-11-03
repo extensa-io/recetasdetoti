@@ -1,6 +1,8 @@
-import { Schema, model, models, Document } from 'mongoose';
+import { ObjectId } from 'mongodb';
+import { getDb } from '@/lib/mongodb';
 
-export interface IUser extends Document {
+export interface IUser {
+  _id?: ObjectId;
   email: string;
   name?: string;
   image?: string;
@@ -9,7 +11,7 @@ export interface IUser extends Document {
     isApproved: boolean;
     isAdmin: boolean;
     approvedAt?: Date;
-    approvedBy?: Schema.Types.ObjectId;
+    approvedBy?: ObjectId;
   };
   preferences?: {
     cuisine?: string[];
@@ -19,15 +21,15 @@ export interface IUser extends Document {
     preferredLanguage?: 'en' | 'es';
     servingSize?: number;
   };
-  savedRecipes?: Schema.Types.ObjectId[];
-  favoriteRecipes?: Schema.Types.ObjectId[];
+  savedRecipes?: ObjectId[];
+  favoriteRecipes?: ObjectId[];
   recentlyViewed?: Array<{
-    recipeId: Schema.Types.ObjectId;
+    recipeId: ObjectId;
     viewedAt: Date;
   }>;
   mealPlans?: Array<{
     date: Date;
-    recipes: Schema.Types.ObjectId[];
+    recipes: ObjectId[];
   }>;
   shoppingLists?: Array<{
     name: string;
@@ -38,95 +40,25 @@ export interface IUser extends Document {
   updatedAt?: Date;
 }
 
-const UserSchema = new Schema<IUser>({
-  email: {
-    type: String,
-    required: true,
-    unique: true,
-    lowercase: true,
-    index: true
-  },
-  name: String,
-  image: String,
-  emailVerified: Date,
-  authorization: {
-    isApproved: {
-      type: Boolean,
-      default: false,
-      index: true
-    },
-    isAdmin: {
-      type: Boolean,
-      default: false
-    },
-    approvedAt: Date,
-    approvedBy: {
-      type: Schema.Types.ObjectId,
-      ref: 'User'
-    }
-  },
-  preferences: {
-    cuisine: [String],
-    dietaryRestrictions: [String],
-    allergies: [String],
-    skillLevel: {
-      type: String,
-      enum: ['beginner', 'intermediate', 'advanced'],
-      default: 'intermediate'
-    },
-    preferredLanguage: {
-      type: String,
-      enum: ['en', 'es'],
-      default: 'en'
-    },
-    servingSize: {
-      type: Number,
-      default: 4
-    }
-  },
-  savedRecipes: [{
-    type: Schema.Types.ObjectId,
-    ref: 'Recipe'
-  }],
-  favoriteRecipes: [{
-    type: Schema.Types.ObjectId,
-    ref: 'Recipe'
-  }],
-  recentlyViewed: [{
-    recipeId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Recipe'
-    },
-    viewedAt: {
-      type: Date,
-      default: Date.now
-    }
-  }],
-  mealPlans: [{
-    date: Date,
-    recipes: [{
-      type: Schema.Types.ObjectId,
-      ref: 'Recipe'
-    }]
-  }],
-  shoppingLists: [{
-    name: String,
-    items: [String],
-    createdAt: {
-      type: Date,
-      default: Date.now
-    }
-  }]
-}, {
-  timestamps: true
-});
+export async function getUserCollection() {
+  const db = await getDb();
+  return db.collection<IUser>('users');
+}
 
-// Keep only last 20 recently viewed recipes
-UserSchema.pre('save', function(next) {
-  if (this.recentlyViewed && this.recentlyViewed.length > 20) {
-    this.recentlyViewed = this.recentlyViewed.slice(-20);
-  }
-  next();
-});
+export async function ensureUserIndexes() {
+  const collection = await getUserCollection();
 
-export const User = models.User || model<IUser>('User', UserSchema);
+  // Email index (unique)
+  await collection.createIndex(
+    { email: 1 },
+    { name: 'email_index', unique: true }
+  );
+
+  // Authorization index
+  await collection.createIndex(
+    { 'authorization.isApproved': 1 },
+    { name: 'authorization_approved_index' }
+  );
+
+  console.log('User indexes ensured');
+}

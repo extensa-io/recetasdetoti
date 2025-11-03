@@ -1,12 +1,14 @@
-import { Schema, model, models, Document } from 'mongoose';
+import { ObjectId } from 'mongodb';
+import { getDb } from '@/lib/mongodb';
 
-export interface ISearchLog extends Document {
-  userId?: Schema.Types.ObjectId;
+export interface ISearchLog {
+  _id?: ObjectId;
+  userId?: ObjectId;
   query: string;
-  searchType: 'text' | 'vector' | 'ai';
+  searchType: 'text' | 'vector' | 'hybrid' | 'ai';
   resultsCount: number;
   clickedResults?: Array<{
-    recipeId: Schema.Types.ObjectId;
+    recipeId: ObjectId;
     position: number;
     clickedAt: Date;
   }>;
@@ -17,55 +19,38 @@ export interface ISearchLog extends Document {
     tags?: string[];
   };
   sessionId?: string;
-  responseTime?: number; // in milliseconds
+  responseTime?: number;
   createdAt?: Date;
+  updatedAt?: Date;
 }
 
-const SearchLogSchema = new Schema<ISearchLog>({
-  userId: {
-    type: Schema.Types.ObjectId,
-    ref: 'User',
-    index: true
-  },
-  query: {
-    type: String,
-    required: true,
-    index: true
-  },
-  searchType: {
-    type: String,
-    enum: ['keyword', 'full-text', 'vector', 'ai'],
-    required: true
-  },
-  resultsCount: {
-    type: Number,
-    required: true
-  },
-  clickedResults: [{
-    recipeId: {
-      type: Schema.Types.ObjectId,
-      ref: 'Recipe'
-    },
-    position: Number,
-    clickedAt: {
-      type: Date,
-      default: Date.now
-    }
-  }],
-  filters: {
-    cuisine: String,
-    difficulty: String,
-    maxTime: Number,
-    tags: [String]
-  },
-  sessionId: String,
-  responseTime: Number
-}, {
-  timestamps: true
-});
+export async function getSearchLogCollection() {
+  const db = await getDb();
+  return db.collection<ISearchLog>('searchlogs');
+}
 
-// Index for analytics
-SearchLogSchema.index({ createdAt: -1 });
-SearchLogSchema.index({ query: 1, createdAt: -1 });
+export async function ensureSearchLogIndexes() {
+  const collection = await getSearchLogCollection();
 
-export const SearchLog = models.SearchLog || model<ISearchLog>('SearchLog', SearchLogSchema);
+  await collection.createIndex(
+    { userId: 1 },
+    { name: 'user_id_index' }
+  );
+
+  await collection.createIndex(
+    { query: 1 },
+    { name: 'query_index' }
+  );
+
+  await collection.createIndex(
+    { createdAt: -1 },
+    { name: 'created_at_index' }
+  );
+
+  await collection.createIndex(
+    { query: 1, createdAt: -1 },
+    { name: 'query_created_at_index' }
+  );
+
+  console.log('SearchLog indexes ensured');
+}

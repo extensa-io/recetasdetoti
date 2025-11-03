@@ -1,11 +1,10 @@
-import { Document, Model, FilterQuery, UpdateQuery, QueryOptions } from 'mongoose';
+import { Collection, Filter, OptionalUnlessRequiredId, UpdateFilter, FindOptions, ObjectId } from 'mongodb';
 
 export interface PaginationOptions {
   page?: number;
   limit?: number;
-  sort?: any;
-  populate?: string | string[];
-  select?: string;
+  sort?: Record<string, 1 | -1>;
+  projection?: Record<string, 1 | 0>;
   includeScore?: boolean;
 }
 
@@ -18,93 +17,60 @@ export interface PaginatedResult<T> {
   hasPrevPage: boolean;
 }
 
-export abstract class BaseRepository<T extends Document> {
-  protected model: Model<T>;
+export abstract class BaseRepository<T extends { _id?: ObjectId }> {
+  protected abstract getCollection(): Promise<Collection<T>>;
 
-  constructor(model: Model<T>) {
-    this.model = model;
-  }
-
-  async findById(id: string): Promise<T | null> {
-    return this.model.findById(id).exec();
+  async findById(id: string | ObjectId): Promise<T | null> {
+    const collection = await this.getCollection();
+    const objectId = typeof id === 'string' ? new ObjectId(id) : id;
+    return collection.findOne({ _id: objectId } as Filter<T>);
   }
 
   async find(
-    filter: FilterQuery<T> = {},
+    filter: Filter<T> = {},
     options: PaginationOptions = {}
   ): Promise<T[]> {
-    const {
-      sort,
-      populate,
-      select,
-      limit
-    } = options;
+    const collection = await this.getCollection();
+    const { sort, projection, limit } = options;
 
-    let query = this.model.find(filter);
+    const findOptions: FindOptions<T> = {};
+    if (sort) findOptions.sort = sort;
+    if (projection) findOptions.projection = projection;
+    if (limit) findOptions.limit = limit;
 
-    if (sort) {
-      query = query.sort(sort);
-    }
-
-    if (select) {
-      query = query.select(select);
-    }
-
-    if (populate) {
-      if (Array.isArray(populate)) {
-        populate.forEach(p => query = query.populate(p));
-      } else {
-        query = query.populate(populate);
-      }
-    }
-
-    if (limit) {
-      query = query.limit(limit);
-    }
-
-    return query.exec();
+    return collection.find(filter, findOptions).toArray();
   }
 
   async search(
-    filter: FilterQuery<T>,
+    filter: Filter<T>,
     options: PaginationOptions = {}
   ): Promise<PaginatedResult<T>> {
+    const collection = await this.getCollection();
     const {
       page = 1,
       limit = 10,
       sort,
-      populate,
-      select,
+      projection,
       includeScore = false
     } = options;
 
     const skip = (page - 1) * limit;
 
-    let query = this.model.find(filter);
+    const findOptions: FindOptions<T> = { skip, limit };
+    if (sort) findOptions.sort = sort;
+    if (projection) findOptions.projection = projection;
 
-    if (sort) {
-      query = query.sort(sort);
-    }
-
-    if (select) {
-      query = query.select(select);
-    }
-
-    if (includeScore && filter.$text) {
-      query = query.select({ score: { $meta: 'textScore' } });
-    }
-
-    if (populate) {
-      if (Array.isArray(populate)) {
-        populate.forEach(p => query = query.populate(p));
-      } else {
-        query = query.populate(populate);
+    // For text search with score
+    if (includeScore && '$text' in filter) {
+      findOptions.projection = { ...findOptions.projection, score: { $meta: 'textScore' } };
+      if (!findOptions.sort) {
+        findOptions.sort = { score: { $meta: 'textScore' } } as any;
       }
     }
 
     const [data, total] = await Promise.all([
-      query.skip(skip).limit(limit).exec(),
-      this.model.countDocuments(filter).exec()
+      collection.find(filter, findOptions).toArray(),
+      collection.countDocuments(filter)
     ]);
 
     const totalPages = Math.ceil(total / limit);
@@ -119,41 +85,65 @@ export abstract class BaseRepository<T extends Document> {
     };
   }
 
-  async create(data: Partial<T>): Promise<T> {
-    return this.model.create(data);
+  async create(data: OptionalUnlessRequiredId<T>): Promise<T> {
+    const collection = await this.getCollection();
+    const now = new Date();
+    const docToInsert = {
+      ...data,
+      createdAt: now,
+      updatedAt: now
+    } as OptionalUnlessRequiredId<T>;
+
+    const result = await collection.insertOne(docToInsert);
+    return { ...docToInsert, _id: result.insertedId } as T;
   }
 
   async update(
-    id: string,
-    data: UpdateQuery<T>,
-    options: QueryOptions = {}
+    id: string | ObjectId,
+    data: UpdateFilter<T> | Partial<T>
   ): Promise<T | null> {
-    return this.model.findByIdAndUpdate(
-      id,
-      data,
-      { new: true, runValidators: true, ...options }
-    ).exec();
+    const collection = await this.getCollection();
+    const objectId = typeof id === 'string' ? new ObjectId(id) : id;
+
+    // If data doesn't have $set, wrap it
+    const updateDoc: UpdateFilter<T> = ('$set' in data || '$unset' in data)
+      ? data as UpdateFilter<T>
+      : { $set: { ...data, updatedAt: new Date() } as any };
+
+    const result = await collection.findOneAndUpdate(
+      { _id: objectId } as Filter<T>,
+      updateDoc,
+      { returnDocument: 'after' }
+    );
+
+    return result || null;
   }
 
-  async delete(id: string): Promise<boolean> {
-    const result = await this.model.findByIdAndDelete(id).exec();
-    return !!result;
+  async delete(id: string | ObjectId): Promise<boolean> {
+    const collection = await this.getCollection();
+    const objectId = typeof id === 'string' ? new ObjectId(id) : id;
+    const result = await collection.deleteOne({ _id: objectId } as Filter<T>);
+    return result.deletedCount > 0;
   }
 
-  async count(filter: FilterQuery<T> = {}): Promise<number> {
-    return this.model.countDocuments(filter).exec();
+  async count(filter: Filter<T> = {}): Promise<number> {
+    const collection = await this.getCollection();
+    return collection.countDocuments(filter);
   }
 
-  async exists(filter: FilterQuery<T>): Promise<boolean> {
-    const doc = await this.model.findOne(filter).select('_id').exec();
+  async exists(filter: Filter<T>): Promise<boolean> {
+    const collection = await this.getCollection();
+    const doc = await collection.findOne(filter, { projection: { _id: 1 } });
     return !!doc;
   }
 
   async aggregate(pipeline: any[]): Promise<any[]> {
-    return this.model.aggregate(pipeline).exec();
+    const collection = await this.getCollection();
+    return collection.aggregate(pipeline).toArray();
   }
 
-  async distinct(field: string, filter: FilterQuery<T> = {}): Promise<any[]> {
-    return this.model.distinct(field, filter).exec();
+  async distinct(field: string, filter: Filter<T> = {}): Promise<any[]> {
+    const collection = await this.getCollection();
+    return collection.distinct(field, filter);
   }
 }

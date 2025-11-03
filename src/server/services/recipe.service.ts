@@ -2,7 +2,7 @@ import { Recipe, IRecipe } from '@/server/models/recipe.model';
 import { SearchLog } from '@/server/models/search-log.model';
 import { RecipeRepository } from '@/server/repositories/recipe.repository';
 import { EmbeddingService } from './embedding.service';
-import { FilterQuery } from 'mongoose';
+import { FilterQuery, Schema } from 'mongoose';
 
 export interface RecipeSearchOptions {
   query?: string;
@@ -68,9 +68,9 @@ export class RecipeService {
   }
 
   async createRecipe(data: Partial<IRecipe>, userId?: string): Promise<IRecipe> {
-    const recipeData = {
+    const recipeData: Partial<IRecipe> = {
       ...data,
-      createdBy: userId,
+      createdBy: userId ? new Schema.Types.ObjectId(userId) : undefined,
       rating: 0,
       reviewCount: 0
     };
@@ -380,7 +380,10 @@ export class RecipeService {
     }
 
     return {
-      ...result,
+      recipes: result.data,
+      total: result.total,
+      page: result.page,
+      totalPages: result.totalPages,
       searchType: searchType as 'text' | 'vector' | 'filter'
     };
   }

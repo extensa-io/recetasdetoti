@@ -1,83 +1,72 @@
-import { Recipe, IRecipe } from '@/server/models/recipe.model';
+import { getRecipeCollection, IRecipe } from '@/server/models/recipe.model';
 import { BaseRepository, PaginationOptions, PaginatedResult } from './base.repository';
-import { FilterQuery } from 'mongoose';
+import { Collection, Filter, ObjectId } from 'mongodb';
 
 export class RecipeRepository extends BaseRepository<IRecipe> {
-  constructor() {
-    super(Recipe);
+  protected async getCollection(): Promise<Collection<IRecipe>> {
+    return getRecipeCollection();
   }
 
   async search(
-    filter: FilterQuery<IRecipe>,
+    filter: Filter<IRecipe>,
     options: PaginationOptions = {}
   ): Promise<PaginatedResult<IRecipe>> {
-    // Default population for recipe search
-    const searchOptions = {
-      populate: 'createdBy',
-      select: '-embeddings', // Exclude large embedding arrays from search results
-      ...options
+    // Exclude embeddings by default for performance
+    const searchOptions: PaginationOptions = {
+      projection: { embeddings: 0 },
+      ...options,
+      projection: { embeddings: 0, ...options.projection }
     };
 
     return super.search(filter, searchOptions);
   }
 
   async findByTitle(title: string): Promise<IRecipe | null> {
-    return this.model.findOne({ title }).exec();
+    const collection = await this.getCollection();
+    return collection.findOne({ title });
   }
 
   async findByCuisine(cuisine: string, limit: number = 10): Promise<IRecipe[]> {
     return this.find(
-      { cuisine },
+      { cuisine } as Filter<IRecipe>,
       {
         sort: { rating: -1, createdAt: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
   async findByTags(tags: string[], limit: number = 10): Promise<IRecipe[]> {
     return this.find(
-      { tags: { $in: tags } },
+      { tags: { $in: tags } } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
   async findByDifficulty(difficulty: string, limit: number = 10): Promise<IRecipe[]> {
     return this.find(
-      { difficulty },
+      { difficulty } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
         limit,
-        select: '-embeddings'
-      }
-    );
-  }
-
-  async findByMaxTime(maxTime: number, limit: number = 10): Promise<IRecipe[]> {
-    return this.find(
-      { totalTime: { $lte: maxTime } },
-      {
-        sort: { totalTime: 1 },
-        limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
   async searchByText(query: string, options: PaginationOptions = {}): Promise<PaginatedResult<IRecipe>> {
-    const filter = {
+    const filter: Filter<IRecipe> = {
       $text: { $search: query }
-    };
+    } as Filter<IRecipe>;
 
-    const searchOptions = {
-      sort: { score: { $meta: 'textScore' } },
+    const searchOptions: PaginationOptions = {
       includeScore: true,
-      select: '-embeddings',
+      projection: { embeddings: 0 },
       ...options
     };
 
@@ -90,7 +79,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1, reviewCount: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
@@ -101,13 +90,12 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { createdAt: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
   async getTrending(limit: number = 10): Promise<IRecipe[]> {
-    // Get recipes created in the last 30 days with good ratings
     const thirtyDaysAgo = new Date();
     thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
@@ -115,21 +103,22 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         createdAt: { $gte: thirtyDaysAgo },
         rating: { $gte: 4.0 }
-      },
+      } as Filter<IRecipe>,
       {
         sort: { rating: -1, reviewCount: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
-  async getByAuthor(authorId: string, options: PaginationOptions = {}): Promise<PaginatedResult<IRecipe>> {
+  async getByAuthor(authorId: string | ObjectId, options: PaginationOptions = {}): Promise<PaginatedResult<IRecipe>> {
+    const objectId = typeof authorId === 'string' ? new ObjectId(authorId) : authorId;
     return this.search(
-      { createdBy: authorId },
+      { createdBy: objectId } as Filter<IRecipe>,
       {
         sort: { createdAt: -1 },
-        select: '-embeddings',
+        projection: { embeddings: 0 },
         ...options
       }
     );
@@ -139,52 +128,57 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
     return this.update(recipeId, {
       rating: newRating,
       reviewCount
-    });
+    } as Partial<IRecipe>);
   }
 
-  async incrementViewCount(recipeId: string): Promise<IRecipe | null> {
-    return this.model.findByIdAndUpdate(
-      recipeId,
-      { $inc: { viewCount: 1 } },
-      { new: true }
-    ).exec();
+  async incrementViewCount(recipeId: string | ObjectId): Promise<IRecipe | null> {
+    const collection = await this.getCollection();
+    const objectId = typeof recipeId === 'string' ? new ObjectId(recipeId) : recipeId;
+
+    const result = await collection.findOneAndUpdate(
+      { _id: objectId } as Filter<IRecipe>,
+      { $inc: { viewCount: 1 } as any },
+      { returnDocument: 'after' }
+    );
+
+    return result || null;
   }
 
-  async getSimilarByTags(recipeId: string, tags: string[], limit: number = 6): Promise<IRecipe[]> {
+  async getSimilarByTags(recipeId: string | ObjectId, tags: string[], limit: number = 6): Promise<IRecipe[]> {
+    const objectId = typeof recipeId === 'string' ? new ObjectId(recipeId) : recipeId;
     return this.find(
       {
-        _id: { $ne: recipeId },
+        _id: { $ne: objectId },
         tags: { $in: tags }
-      },
+      } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
-  async getSimilarByCuisine(recipeId: string, cuisine: string, limit: number = 6): Promise<IRecipe[]> {
+  async getSimilarByCuisine(recipeId: string | ObjectId, cuisine: string, limit: number = 6): Promise<IRecipe[]> {
+    const objectId = typeof recipeId === 'string' ? new ObjectId(recipeId) : recipeId;
     return this.find(
       {
-        _id: { $ne: recipeId },
+        _id: { $ne: objectId },
         cuisine
-      },
+      } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
         limit,
-        select: '-embeddings'
+        projection: { embeddings: 0 }
       }
     );
   }
 
   async getRandomRecipes(limit: number = 5): Promise<IRecipe[]> {
-    const randomRecipes = await this.aggregate([
+    return this.aggregate([
       { $sample: { size: limit } },
-      { $project: { embeddings: 0 } } // Exclude embeddings
+      { $project: { embeddings: 0 } }
     ]);
-
-    return randomRecipes;
   }
 
   async getCuisineStats(): Promise<any[]> {
@@ -196,12 +190,8 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
           avgRating: { $avg: '$rating' }
         }
       },
-      {
-        $sort: { count: -1 }
-      },
-      {
-        $limit: 20
-      }
+      { $sort: { count: -1 } },
+      { $limit: 20 }
     ]);
   }
 
@@ -214,12 +204,8 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
           count: { $sum: 1 }
         }
       },
-      {
-        $sort: { count: -1 }
-      },
-      {
-        $limit: 50
-      }
+      { $sort: { count: -1 } },
+      { $limit: 50 }
     ]);
   }
 
@@ -228,13 +214,10 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         $group: {
           _id: '$difficulty',
-          count: { $sum: 1 },
-          avgTime: { $avg: '$totalTime' }
+          count: { $sum: 1 }
         }
       },
-      {
-        $sort: { count: -1 }
-      }
+      { $sort: { count: -1 } }
     ]);
   }
 }
