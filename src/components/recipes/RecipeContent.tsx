@@ -7,6 +7,7 @@ interface RecipeContentProps {
   slug: string;
   content: string;
   onProgressChange?: (ingredients: Set<number>, steps: Set<number>) => void;
+  resetTrigger?: number;
 }
 
 interface Section {
@@ -16,10 +17,20 @@ interface Section {
   index?: number;
 }
 
-export function RecipeContent({ slug, content, onProgressChange }: RecipeContentProps) {
+export function RecipeContent({ slug, content, onProgressChange, resetTrigger }: RecipeContentProps) {
   const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
+
+  // Handle reset trigger from parent
+  useEffect(() => {
+    if (resetTrigger && resetTrigger > 0) {
+      setCheckedIngredients(new Set());
+      setCheckedSteps(new Set());
+      onProgressChange?.(new Set(), new Set());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetTrigger]);
 
   // Parse content into sections
   const sections = parseContent(content);
@@ -46,7 +57,8 @@ export function RecipeContent({ slug, content, onProgressChange }: RecipeContent
     }
 
     loadProgress();
-  }, [slug, onProgressChange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slug]);
 
   // Save progress when checkboxes change
   const saveProgress = async (ingredients: Set<number>, steps: Set<number>) => {
@@ -65,27 +77,31 @@ export function RecipeContent({ slug, content, onProgressChange }: RecipeContent
   };
 
   const toggleIngredient = (index: number) => {
-    const newChecked = new Set(checkedIngredients);
-    if (newChecked.has(index)) {
-      newChecked.delete(index);
-    } else {
-      newChecked.add(index);
-    }
-    setCheckedIngredients(newChecked);
-    saveProgress(newChecked, checkedSteps);
-    onProgressChange?.(newChecked, checkedSteps);
+    setCheckedIngredients((prev) => {
+      const newChecked = new Set(prev);
+      if (newChecked.has(index)) {
+        newChecked.delete(index);
+      } else {
+        newChecked.add(index);
+      }
+      void saveProgress(newChecked, checkedSteps);
+      onProgressChange?.(newChecked, checkedSteps);
+      return newChecked;
+    });
   };
 
   const toggleStep = (index: number) => {
-    const newChecked = new Set(checkedSteps);
-    if (newChecked.has(index)) {
-      newChecked.delete(index);
-    } else {
-      newChecked.add(index);
-    }
-    setCheckedSteps(newChecked);
-    saveProgress(checkedIngredients, newChecked);
-    onProgressChange?.(checkedIngredients, newChecked);
+    setCheckedSteps((prev) => {
+      const newChecked = new Set(prev);
+      if (newChecked.has(index)) {
+        newChecked.delete(index);
+      } else {
+        newChecked.add(index);
+      }
+      void saveProgress(checkedIngredients, newChecked);
+      onProgressChange?.(checkedIngredients, newChecked);
+      return newChecked;
+    });
   };
 
   if (isLoading) {

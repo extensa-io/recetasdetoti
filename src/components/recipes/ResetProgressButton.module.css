@@ -13,53 +13,16 @@
   transition: background-color 0.2s;
 }
 
-.resetButton:hover {
+.resetButton:hover:not(:disabled) {
   background: #c32e26;
+}
+
+.resetButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .resetButton svg {
   width: 14px;
   height: 14px;
-}
-
-.cancelButton {
-  padding: 0.5rem 1rem;
-  background: #f3f4f6;
-  color: #374151;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.cancelButton:hover:not(:disabled) {
-  background: #e5e7eb;
-}
-
-.cancelButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.confirmButton {
-  padding: 0.5rem 1rem;
-  background: #E34234;
-  color: white;
-  border: none;
-  border-radius: 8px;
-  font-size: 0.875rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.2s;
-}
-
-.confirmButton:hover:not(:disabled) {
-  background: #c32e26;
-}
-
-.confirmButton:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }

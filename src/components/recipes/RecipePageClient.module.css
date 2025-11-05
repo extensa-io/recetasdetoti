@@ -9,6 +9,18 @@
   align-items: center;
 }
 
+.metaLeft {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  flex: 1;
+}
+
+.metaRight {
+  margin-left: auto;
+}
+
 .badge {
   padding: 0.375rem 1rem;
   border-radius: 16px;
