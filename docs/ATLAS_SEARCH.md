@@ -86,7 +86,7 @@ This will create:
     {
       "type": "vector",
       "path": "embedding.vector",
-      "numDimensions": 1024,
+      "numDimensions": 1536,
       "similarity": "cosine"
     }
   ]
@@ -194,7 +194,7 @@ const similar = await searchRecipesVector(result.embedding, {
 **For Vector Search**:
 - Increase `numCandidates` (default: limit * 10)
 - Use more detailed query text for embedding generation
-- Ensure embeddings are using the same model (voyage-large-2)
+- Ensure embeddings are using the same model (voyage-large-2, 1536 dimensions)
 
 ## Performance Considerations
 

@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Modal } from '@/components/ui/Modal';
 import styles from './RecipeContent.module.css';
 
 interface RecipeContentProps {
   slug: string;
   content: string;
+  onProgressChange?: (ingredients: Set<number>, steps: Set<number>) => void;
 }
 
 interface Section {
@@ -16,12 +16,10 @@ interface Section {
   index?: number;
 }
 
-export function RecipeContent({ slug, content }: RecipeContentProps) {
+export function RecipeContent({ slug, content, onProgressChange }: RecipeContentProps) {
   const [checkedIngredients, setCheckedIngredients] = useState<Set<number>>(new Set());
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
-  const [showResetModal, setShowResetModal] = useState(false);
-  const [isResetting, setIsResetting] = useState(false);
 
   // Parse content into sections
   const sections = parseContent(content);
@@ -34,8 +32,11 @@ export function RecipeContent({ slug, content }: RecipeContentProps) {
         const data = await response.json();
 
         if (data.success && data.data) {
-          setCheckedIngredients(new Set(data.data.checkedIngredients || []));
-          setCheckedSteps(new Set(data.data.checkedSteps || []));
+          const ingredients = new Set<number>(data.data.checkedIngredients || []);
+          const steps = new Set<number>(data.data.checkedSteps || []);
+          setCheckedIngredients(ingredients);
+          setCheckedSteps(steps);
+          onProgressChange?.(ingredients, steps);
         }
       } catch (error) {
         console.error('Failed to load progress:', error);
@@ -45,7 +46,7 @@ export function RecipeContent({ slug, content }: RecipeContentProps) {
     }
 
     loadProgress();
-  }, [slug]);
+  }, [slug, onProgressChange]);
 
   // Save progress when checkboxes change
   const saveProgress = async (ingredients: Set<number>, steps: Set<number>) => {
@@ -72,6 +73,7 @@ export function RecipeContent({ slug, content }: RecipeContentProps) {
     }
     setCheckedIngredients(newChecked);
     saveProgress(newChecked, checkedSteps);
+    onProgressChange?.(newChecked, checkedSteps);
   };
 
   const toggleStep = (index: number) => {
@@ -83,69 +85,23 @@ export function RecipeContent({ slug, content }: RecipeContentProps) {
     }
     setCheckedSteps(newChecked);
     saveProgress(checkedIngredients, newChecked);
-  };
-
-  const handleResetClick = () => {
-    setShowResetModal(true);
-  };
-
-  const handleResetConfirm = async () => {
-    setIsResetting(true);
-
-    try {
-      const response = await fetch(`/api/recipes/${slug}/progress`, {
-        method: 'DELETE',
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      const data = await response.json();
-
-      if (data.success) {
-        setCheckedIngredients(new Set());
-        setCheckedSteps(new Set());
-        setShowResetModal(false);
-      } else {
-        throw new Error(data.error || 'Failed to reset progress');
-      }
-    } catch (error) {
-      console.error('Failed to reset progress:', error);
-      alert('Failed to reset progress. Please try again.');
-    } finally {
-      setIsResetting(false);
-    }
-  };
-
-  const handleResetCancel = () => {
-    setShowResetModal(false);
+    onProgressChange?.(checkedIngredients, newChecked);
   };
 
   if (isLoading) {
     return <div className={styles.loading}>Loading recipe...</div>;
   }
 
-  const hasProgress = checkedIngredients.size > 0 || checkedSteps.size > 0;
-
   return (
-    <>
-      <div className={styles.content}>
-        {hasProgress && (
-          <div className={styles.resetContainer}>
-            <button onClick={handleResetClick} className={styles.resetButton}>
-              Reset Progress
-            </button>
-          </div>
-        )}
-        {sections.map((section, idx) => {
+    <div className={styles.content}>
+      {sections.map((section, idx) => {
         switch (section.type) {
           case 'heading':
-            const HeadingTag = `h${section.level}` as keyof JSX.IntrinsicElements;
+            const Tag = `h${section.level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
             return (
-              <HeadingTag key={idx} className={styles[`h${section.level}`]}>
+              <Tag key={idx} className={styles[`h${section.level}`]}>
                 {section.content}
-              </HeadingTag>
+              </Tag>
             );
 
           case 'ingredient':
@@ -195,40 +151,7 @@ export function RecipeContent({ slug, content }: RecipeContentProps) {
             return <p key={idx} className={styles.text}>{section.content}</p>;
         }
       })}
-      </div>
-
-      <Modal
-        isOpen={showResetModal}
-        onClose={handleResetCancel}
-        title="Reset Progress"
-        actions={
-          <>
-            <button
-              onClick={handleResetCancel}
-              className={styles.cancelButton}
-              disabled={isResetting}
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleResetConfirm}
-              className={styles.confirmButton}
-              disabled={isResetting}
-            >
-              {isResetting ? 'Resetting...' : 'Reset Progress'}
-            </button>
-          </>
-        }
-      >
-        <p>
-          Are you sure you want to reset your progress for this recipe? This will
-          uncheck all ingredients and steps.
-        </p>
-        <p style={{ marginTop: '1rem', color: '#6b7280' }}>
-          This action cannot be undone.
-        </p>
-      </Modal>
-    </>
+    </div>
   );
 }
 

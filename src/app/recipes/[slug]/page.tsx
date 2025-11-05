@@ -3,9 +3,9 @@ import { authOptions } from '@/lib/auth-config';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getRecipeCollection } from '@/server/models/recipe.model';
-import { Filter } from 'mongodb';
+import { Filter, ObjectId } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
-import { RecipeContent } from '@/components/recipes/RecipeContent';
+import { RecipePageClient } from '@/components/recipes/RecipePageClient';
 import styles from './page.module.css';
 
 interface RecipePageProps {
@@ -42,6 +42,12 @@ export default async function RecipePage({ params }: RecipePageProps) {
     );
   }
 
+  // Convert recipe to plain object (remove MongoDB ObjectId)
+  const recipeData = {
+    ...recipe,
+    _id: recipe._id?.toString(),
+  } as IRecipe & { _id: string };
+
   return (
     <div className={styles.container}>
       <nav className={styles.nav}>
@@ -51,31 +57,7 @@ export default async function RecipePage({ params }: RecipePageProps) {
       </nav>
 
       <article className={styles.recipe}>
-        <header className={styles.header}>
-          <div className={styles.meta}>
-            {recipe.difficulty && (
-              <span className={`${styles.badge} ${styles[recipe.difficulty]}`}>
-                {recipe.difficulty}
-              </span>
-            )}
-            {recipe.cuisine && (
-              <span className={styles.cuisine}>{recipe.cuisine}</span>
-            )}
-            {recipe.tags && recipe.tags.length > 0 && (
-              <div className={styles.tags}>
-                {recipe.tags.map((tag) => (
-                  <span key={tag} className={styles.tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-        </header>
-
-        <div className={styles.content}>
-          <RecipeContent slug={recipe.slug} content={recipe.content} />
-        </div>
+        <RecipePageClient recipe={recipeData} />
       </article>
     </div>
   );

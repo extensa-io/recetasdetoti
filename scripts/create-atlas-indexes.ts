@@ -76,7 +76,7 @@ async function createAtlasIndexes() {
             {
               type: 'vector',
               path: 'embedding.vector',
-              numDimensions: 1024, // voyage-large-2 model dimensions
+              numDimensions: 1536, // voyage-large-2 model dimensions
               similarity: 'cosine',
             },
           ],
