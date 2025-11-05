@@ -10,6 +10,7 @@ export interface RecipeEmbedding {
 export interface IRecipe {
   _id?: ObjectId;
   title: string;
+  slug: string;
   content: string;
   difficulty?: 'easy' | 'medium' | 'hard';
   cuisine?: string;
@@ -31,38 +32,137 @@ export async function getRecipeCollection() {
   return db.collection<IRecipe>('recipes');
 }
 
-// Helper to ensure indexes are created
-export async function ensureRecipeIndexes() {
+/**
+ * Atlas Search - Full-text search using Atlas Search index
+ * Requires: recipe_search_index to be created on Atlas
+ */
+export async function searchRecipesFullText(
+  query: string,
+  options: {
+    limit?: number;
+    skip?: number;
+    cuisine?: string;
+    difficulty?: string;
+    tags?: string[];
+  } = {}
+) {
   const collection = await getRecipeCollection();
+  const { limit = 10, skip = 0, cuisine, difficulty, tags } = options;
 
-  // Text search index
-  await collection.createIndex(
-    { title: 'text', content: 'text', searchText: 'text' },
-    { name: 'text_search_index' }
-  );
+  const pipeline: any[] = [
+    {
+      $search: {
+        index: 'recipe_search_index',
+        compound: {
+          must: [
+            {
+              text: {
+                query,
+                path: ['title', 'content', 'searchText'],
+                fuzzy: {
+                  maxEdits: 1,
+                },
+              },
+            },
+          ],
+          filter: [
+            ...(cuisine ? [{ equals: { path: 'cuisine', value: cuisine } }] : []),
+            ...(difficulty ? [{ equals: { path: 'difficulty', value: difficulty } }] : []),
+            ...(tags && tags.length > 0
+              ? [
+                  {
+                    in: {
+                      path: 'tags',
+                      value: tags,
+                    },
+                  },
+                ]
+              : []),
+          ],
+        },
+      },
+    },
+    {
+      $addFields: {
+        score: { $meta: 'searchScore' },
+      },
+    },
+    { $skip: skip },
+    { $limit: limit },
+    {
+      $project: {
+        title: 1,
+        slug: 1,
+        difficulty: 1,
+        cuisine: 1,
+        tags: 1,
+        rating: 1,
+        reviewCount: 1,
+        score: 1,
+        'embedding.model': 1,
+        'embedding.createdAt': 1,
+      },
+    },
+  ];
 
-  // Compound index for cuisine and difficulty
-  await collection.createIndex(
-    { cuisine: 1, difficulty: 1 },
-    { name: 'cuisine_difficulty_index' }
-  );
+  return collection.aggregate(pipeline).toArray();
+}
 
-  // Tags index
-  await collection.createIndex(
-    { tags: 1 },
-    { name: 'tags_index' }
-  );
+/**
+ * Vector Search - Semantic search using Vector Search index
+ * Requires: recipe_vector_index to be created on Atlas
+ */
+export async function searchRecipesVector(
+  queryVector: number[],
+  options: {
+    limit?: number;
+    cuisine?: string;
+    difficulty?: string;
+  } = {}
+) {
+  const collection = await getRecipeCollection();
+  const { limit = 10, cuisine, difficulty } = options;
 
-  // Sort indexes
-  await collection.createIndex(
-    { createdAt: -1 },
-    { name: 'created_at_index' }
-  );
+  const pipeline: any[] = [
+    {
+      $vectorSearch: {
+        index: 'recipe_vector_index',
+        path: 'embedding.vector',
+        queryVector,
+        numCandidates: limit * 10, // Consider more candidates for better results
+        limit,
+        filter: {
+          ...(cuisine || difficulty
+            ? {
+                $and: [
+                  ...(cuisine ? [{ cuisine: { $eq: cuisine } }] : []),
+                  ...(difficulty ? [{ difficulty: { $eq: difficulty } }] : []),
+                ],
+              }
+            : {}),
+        },
+      },
+    },
+    {
+      $addFields: {
+        score: { $meta: 'vectorSearchScore' },
+      },
+    },
+    {
+      $project: {
+        title: 1,
+        slug: 1,
+        difficulty: 1,
+        cuisine: 1,
+        tags: 1,
+        rating: 1,
+        reviewCount: 1,
+        score: 1,
+        'embedding.model': 1,
+        'embedding.createdAt': 1,
+      },
+    },
+  ];
 
-  await collection.createIndex(
-    { rating: -1 },
-    { name: 'rating_index' }
-  );
-
-  console.log('Recipe indexes ensured');
+  return collection.aggregate(pipeline).toArray();
 }

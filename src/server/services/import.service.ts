@@ -1,6 +1,7 @@
 import { RecipeService } from './recipe.service';
 import { EmbeddingService } from './embedding.service';
 import { IRecipe } from '@/server/models/recipe.model';
+import { generateSlug } from '@/lib/slug';
 
 export interface MarkdownRecipe {
   title: string;
@@ -78,6 +79,7 @@ export class ImportService {
         const now = new Date();
         const recipeData: Partial<IRecipe> = {
           title,
+          slug: generateSlug(title),
           content,
           embedding,
           searchText,

@@ -22,19 +22,3 @@ export async function getAccountCollection() {
   const db = await getDb();
   return db.collection<IAccount>('accounts');
 }
-
-export async function ensureAccountIndexes() {
-  const collection = await getAccountCollection();
-
-  await collection.createIndex(
-    { provider: 1, providerAccountId: 1 },
-    { name: 'provider_account_index', unique: true }
-  );
-
-  await collection.createIndex(
-    { userId: 1 },
-    { name: 'user_id_index' }
-  );
-
-  console.log('Account indexes ensured');
-}

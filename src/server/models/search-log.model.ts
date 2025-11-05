@@ -28,29 +28,3 @@ export async function getSearchLogCollection() {
   const db = await getDb();
   return db.collection<ISearchLog>('searchlogs');
 }
-
-export async function ensureSearchLogIndexes() {
-  const collection = await getSearchLogCollection();
-
-  await collection.createIndex(
-    { userId: 1 },
-    { name: 'user_id_index' }
-  );
-
-  await collection.createIndex(
-    { query: 1 },
-    { name: 'query_index' }
-  );
-
-  await collection.createIndex(
-    { createdAt: -1 },
-    { name: 'created_at_index' }
-  );
-
-  await collection.createIndex(
-    { query: 1, createdAt: -1 },
-    { name: 'query_created_at_index' }
-  );
-
-  console.log('SearchLog indexes ensured');
-}

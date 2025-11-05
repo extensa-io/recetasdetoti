@@ -6,6 +6,7 @@ import styles from './RecipeList.module.css';
 
 interface Recipe {
   _id: string;
+  slug: string;
   title: string;
   difficulty?: string;
   cuisine?: string;
@@ -68,7 +69,7 @@ export function RecipeList() {
       <ul className={styles.list}>
         {recipes.map((recipe) => (
           <li key={recipe._id} className={styles.listItem}>
-            <Link href={`/recipes/${recipe._id}`} className={styles.link}>
+            <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
               <span className={styles.title}>{recipe.title}</span>
               {recipe.difficulty && (
                 <span className={`${styles.badge} ${styles[recipe.difficulty]}`}>

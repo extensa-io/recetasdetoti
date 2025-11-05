@@ -22,6 +22,7 @@ export async function GET(request: NextRequest) {
       .find({})
       .project({
         title: 1,
+        slug: 1,
         _id: 1,
         difficulty: 1,
         cuisine: 1,
@@ -29,7 +30,6 @@ export async function GET(request: NextRequest) {
         'embedding.createdAt': 1
       })
       .sort({ title: 1 })
-      .limit(10)
       .toArray();
 
     return NextResponse.json({

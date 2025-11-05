@@ -44,21 +44,3 @@ export async function getUserCollection() {
   const db = await getDb();
   return db.collection<IUser>('users');
 }
-
-export async function ensureUserIndexes() {
-  const collection = await getUserCollection();
-
-  // Email index (unique)
-  await collection.createIndex(
-    { email: 1 },
-    { name: 'email_index', unique: true }
-  );
-
-  // Authorization index
-  await collection.createIndex(
-    { 'authorization.isApproved': 1 },
-    { name: 'authorization_approved_index' }
-  );
-
-  console.log('User indexes ensured');
-}

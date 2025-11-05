@@ -14,24 +14,3 @@ export async function getVerificationTokenCollection() {
   const db = await getDb();
   return db.collection<IVerificationToken>('verification_tokens');
 }
-
-export async function ensureVerificationTokenIndexes() {
-  const collection = await getVerificationTokenCollection();
-
-  await collection.createIndex(
-    { identifier: 1, token: 1 },
-    { name: 'identifier_token_index', unique: true }
-  );
-
-  await collection.createIndex(
-    { token: 1 },
-    { name: 'token_index', unique: true }
-  );
-
-  await collection.createIndex(
-    { expires: 1 },
-    { name: 'expires_index' }
-  );
-
-  console.log('VerificationToken indexes ensured');
-}
