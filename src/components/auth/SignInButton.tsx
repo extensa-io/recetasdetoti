@@ -1,10 +1,11 @@
 'use client';
 
 import { signIn, signOut, useSession } from 'next-auth/react';
-import Image from 'next/image';
+import { useState } from 'react';
 
 export function SignInButton() {
   const { data: session, status } = useSession();
+  const [imageError, setImageError] = useState(false);
 
   if (status === 'loading') {
     return (
@@ -15,21 +16,22 @@ export function SignInButton() {
   }
 
   if (session) {
+    const showFallback = !session.user?.image || imageError;
+
     return (
       <div className="flex items-center gap-4">
-        {session.user?.image ? (
-          <Image
-            src={session.user.image}
-            alt={session.user?.name || 'User'}
-            width={32}
-            height={32}
-            className="rounded-full"
-            unoptimized
-          />
-        ) : (
+        {showFallback ? (
           <div className="w-8 h-8 rounded-full bg-primary-500 flex items-center justify-center text-white font-semibold">
             {session.user?.name?.charAt(0).toUpperCase() || 'U'}
           </div>
+        ) : (
+          <img
+            src={session.user.image}
+            alt={session.user?.name || 'User'}
+            className="w-8 h-8 rounded-full object-cover"
+            onError={() => setImageError(true)}
+            referrerPolicy="no-referrer"
+          />
         )}
         <span className="text-chocolate-800">{session.user?.name}</span>
         <button

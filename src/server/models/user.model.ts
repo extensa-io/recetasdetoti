@@ -21,6 +21,10 @@ export interface IUser {
     preferredLanguage?: 'en' | 'es';
     servingSize?: number;
   };
+  searchPreferences?: {
+    searchType: 'fulltext' | 'semantic';
+    autoSelectTopResult: boolean;
+  };
   savedRecipes?: ObjectId[];
   favoriteRecipes?: ObjectId[];
   recentlyViewed?: Array<{

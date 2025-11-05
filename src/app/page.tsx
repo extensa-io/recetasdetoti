@@ -1,8 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-config';
 import { SignInButton } from '@/components/auth/SignInButton';
-import { SearchBar } from '@/components/recipes/SearchBar';
-import { RecipeList } from '@/components/recipes/RecipeList';
+import { RecipesView } from '@/components/recipes/RecipesView';
 import styles from './page.module.css';
 
 export default async function Home() {
@@ -23,8 +22,7 @@ export default async function Home() {
         <div className={styles.recipesView}>
           <div className={styles.recipesContainer}>
             <h1 className={styles.recipesTitle}>Recipes</h1>
-            <SearchBar />
-            <RecipeList />
+            <RecipesView />
           </div>
         </div>
       ) : (

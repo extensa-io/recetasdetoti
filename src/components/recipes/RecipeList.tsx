@@ -10,34 +10,49 @@ interface Recipe {
   title: string;
   difficulty?: string;
   cuisine?: string;
+  score?: number;
 }
 
-export function RecipeList() {
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
+interface RecipeListProps {
+  recipes?: Recipe[] | null;
+}
+
+export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
+  const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // Use provided recipes if available, otherwise use fetched recipes
+  const recipes = providedRecipes !== null && providedRecipes !== undefined
+    ? providedRecipes
+    : fetchedRecipes;
+
   useEffect(() => {
-    async function fetchRecipes() {
-      try {
-        const response = await fetch('/api/recipes/list');
-        const data = await response.json();
+    // Only fetch if no recipes are provided
+    if (providedRecipes === null || providedRecipes === undefined) {
+      async function fetchRecipes() {
+        try {
+          const response = await fetch('/api/recipes/list');
+          const data = await response.json();
 
-        if (data.success) {
-          setRecipes(data.data);
-        } else {
-          setError(data.error || 'Failed to load recipes');
+          if (data.success) {
+            setFetchedRecipes(data.data);
+          } else {
+            setError(data.error || 'Failed to load recipes');
+          }
+        } catch (err) {
+          setError('Failed to load recipes');
+          console.error('Error fetching recipes:', err);
+        } finally {
+          setLoading(false);
         }
-      } catch (err) {
-        setError('Failed to load recipes');
-        console.error('Error fetching recipes:', err);
-      } finally {
-        setLoading(false);
       }
-    }
 
-    fetchRecipes();
-  }, []);
+      fetchRecipes();
+    } else {
+      setLoading(false);
+    }
+  }, [providedRecipes]);
 
   if (loading) {
     return (
