@@ -108,3 +108,23 @@
   color: var(--chocolate-700);
   margin-bottom: 1rem;
 }
+
+/* Recipes View (Authenticated) */
+.recipesView {
+  flex: 1;
+  background: #f9fafb;
+  padding: 2rem 1.5rem;
+}
+
+.recipesContainer {
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.recipesTitle {
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--chocolate-900);
+  margin-bottom: 1.5rem;
+  text-align: center;
+}

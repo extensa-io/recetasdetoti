@@ -168,7 +168,7 @@ export class RecipeService {
         {
           $vectorSearch: {
             index: "vector_index",
-            path: "embeddings",
+            path: "embedding.vector",
             queryVector: queryEmbedding.embedding,
             numCandidates: limit * 10, // Search more candidates for better results
             limit: limit * 2 // Get more results to apply additional filters

@@ -10,8 +10,9 @@
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "docker": "docker-compose up",
-    "import-recipes": "tsx scripts/import-recipes.ts",
-    "setup-admin": "tsx scripts/setup-admin.ts"
+    "import-recipes": "tsx --env-file=.env scripts/import-recipes.ts",
+    "clear-recipes": "tsx --env-file=.env scripts/clear-recipes.ts",
+    "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.29.0",

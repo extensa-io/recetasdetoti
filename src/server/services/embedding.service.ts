@@ -12,12 +12,19 @@ export interface BatchEmbeddingResult {
 
 export class EmbeddingService {
   private client: VoyageAIClient;
-  private model = 'voyage-multimodal-3';
+  private model = 'voyage-large-2'; // General-purpose embedding model for text
 
   constructor() {
     this.client = new VoyageAIClient({
       apiKey: process.env.VOYAGE_API_KEY
     });
+  }
+
+  /**
+   * Get the current embedding model being used
+   */
+  getModel(): string {
+    return this.model;
   }
 
   /**

@@ -1,0 +1,106 @@
+.recipeList {
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
+}
+
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.listItem {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.listItem:hover {
+  border-color: #E34234;
+  box-shadow: 0 2px 8px rgba(227, 66, 52, 0.1);
+  transform: translateY(-1px);
+}
+
+.link {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  text-decoration: none;
+  color: #3B2F2F;
+  width: 100%;
+}
+
+.title {
+  flex: 1;
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.badge {
+  padding: 0.25rem 0.75rem;
+  border-radius: 12px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.badge.easy {
+  background-color: #568203;
+  color: white;
+}
+
+.badge.medium {
+  background-color: #F4C430;
+  color: #3B2F2F;
+}
+
+.badge.hard {
+  background-color: #E34234;
+  color: white;
+}
+
+.cuisine {
+  color: #6b7280;
+  font-size: 0.875rem;
+}
+
+.loading,
+.error,
+.empty {
+  text-align: center;
+  padding: 3rem 1rem;
+  color: #6b7280;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  margin: 0 auto 1rem;
+  border: 3px solid #f3f4f6;
+  border-top-color: #E34234;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.error {
+  color: #E34234;
+}
+
+.empty {
+  background: #f9fafb;
+  border-radius: 8px;
+  border: 2px dashed #d1d5db;
+}

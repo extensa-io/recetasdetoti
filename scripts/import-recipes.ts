@@ -1,5 +1,6 @@
 #!/usr/bin/env tsx
 
+// Environment variables are loaded by tsx --env-file flag in package.json
 import { ImportService, MarkdownRecipe } from '../src/server/services/import.service';
 import { getDb } from '../src/lib/mongodb';
 import { ensureRecipeIndexes } from '../src/server/models/recipe.model';
@@ -48,6 +49,11 @@ function loadMarkdownRecipes(markdownDir: string = 'assets/md'): MarkdownRecipe[
 async function main() {
   console.log('🍳 Starting recipe import from markdown files...\n');
 
+  // Debug: Check MongoDB URI
+  console.log('📍 MongoDB URI:', process.env.MONGODB_URI?.substring(0, 30) + '...');
+  console.log('📦 Database:', process.env.MONGODB_DATABASE);
+  console.log();
+
   try {
     // Load markdown recipes from files
     const recipes = loadMarkdownRecipes();
@@ -58,7 +64,7 @@ async function main() {
     }
 
     // Connect to MongoDB
-    const db = await getDb();
+    await getDb();
     console.log('✅ Connected to MongoDB\n');
 
     // Ensure indexes are created

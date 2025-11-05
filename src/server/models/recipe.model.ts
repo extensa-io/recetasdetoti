@@ -1,6 +1,12 @@
 import { ObjectId } from 'mongodb';
 import { getDb } from '@/lib/mongodb';
 
+export interface RecipeEmbedding {
+  vector: number[];
+  model: string;
+  createdAt: Date;
+}
+
 export interface IRecipe {
   _id?: ObjectId;
   title: string;
@@ -12,7 +18,7 @@ export interface IRecipe {
   imageUrl?: string;
   rating?: number;
   reviewCount?: number;
-  embeddings?: number[];
+  embedding?: RecipeEmbedding;
   searchText?: string;
   source?: string;
   createdBy?: ObjectId;

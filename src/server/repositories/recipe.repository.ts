@@ -11,10 +11,10 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
     filter: Filter<IRecipe>,
     options: PaginationOptions = {}
   ): Promise<PaginatedResult<IRecipe>> {
-    // Exclude embeddings by default for performance
+    // Exclude embedding vector by default for performance (keep metadata)
     const searchOptions: PaginationOptions = {
       ...options,
-      projection: { embeddings: 0, ...options.projection }
+      projection: { 'embedding.vector': 0, ...options.projection }
     };
 
     return super.search(filter, searchOptions);
@@ -31,7 +31,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1, createdAt: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -42,7 +42,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -53,7 +53,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -65,7 +65,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
 
     const searchOptions: PaginationOptions = {
       includeScore: true,
-      projection: { embeddings: 0 },
+      projection: { 'embedding.vector': 0 },
       ...options
     };
 
@@ -78,7 +78,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1, reviewCount: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -89,7 +89,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { createdAt: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -106,7 +106,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1, reviewCount: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -117,7 +117,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       { createdBy: objectId } as Filter<IRecipe>,
       {
         sort: { createdAt: -1 },
-        projection: { embeddings: 0 },
+        projection: { 'embedding.vector': 0 },
         ...options
       }
     );
@@ -153,7 +153,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -168,7 +168,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       {
         sort: { rating: -1 },
         limit,
-        projection: { embeddings: 0 }
+        projection: { 'embedding.vector': 0 }
       }
     );
   }
@@ -176,7 +176,7 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
   async getRandomRecipes(limit: number = 5): Promise<IRecipe[]> {
     return this.aggregate([
       { $sample: { size: limit } },
-      { $project: { embeddings: 0 } }
+      { $project: { 'embedding.vector': 0 } }
     ]);
   }
 

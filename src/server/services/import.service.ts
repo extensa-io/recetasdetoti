@@ -52,17 +52,23 @@ export class ImportService {
 
         // Generate embeddings for recipe content
         console.log(`Generating embeddings for: ${title}`);
-        let embeddings: number[] | undefined;
+        let embedding: IRecipe['embedding'] | undefined;
         let searchText: string | undefined;
 
         try {
           const embeddingResult = await this.embeddingService.generateRecipeEmbedding(content);
-          embeddings = embeddingResult.embedding;
+
+          // Create embedding subdocument with metadata
+          embedding = {
+            vector: embeddingResult.embedding,
+            model: this.embeddingService.getModel(),
+            createdAt: new Date()
+          };
 
           // Create search text by combining title and content
           searchText = this.generateSearchText(title, content, metadata.tags);
 
-          console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens)`);
+          console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens) using ${embedding.model}`);
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
           console.warn(`⚠️ Failed to generate embeddings for ${title}:`, errorMsg);
@@ -73,7 +79,7 @@ export class ImportService {
         const recipeData: Partial<IRecipe> = {
           title,
           content,
-          embeddings,
+          embedding,
           searchText,
           ...metadata,
           source: 'markdown_import',

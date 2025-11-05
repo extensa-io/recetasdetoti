@@ -1,12 +1,8 @@
 #!/usr/bin/env tsx
 
-import dotenv from 'dotenv';
-import path from 'path';
+// Environment variables are loaded by tsx --env-file flag in package.json
 import { getDb } from '../src/lib/mongodb';
 import { getUserCollection, ensureUserIndexes } from '../src/server/models/user.model';
-
-// Load environment variables
-dotenv.config({ path: path.join(__dirname, '..', '.env') });
 
 const ADMIN_EMAIL = 'nestor.daza@gmail.com';
 
