@@ -54,6 +54,34 @@ export async function GET(
   }
 }
 
+// Helper function to generate embeddings
+async function generateEmbeddings(text: string): Promise<number[]> {
+  const voyageApiKey = process.env.VOYAGE_API_KEY;
+  if (!voyageApiKey) {
+    throw new Error('VOYAGE_API_KEY not configured');
+  }
+
+  const response = await fetch('https://api.voyageai.com/v1/embeddings', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${voyageApiKey}`,
+    },
+    body: JSON.stringify({
+      input: text,
+      model: 'voyage-large-2',
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Voyage AI API error: ${error}`);
+  }
+
+  const data = await response.json();
+  return data.data[0].embedding;
+}
+
 export async function PUT(
   request: NextRequest,
   context: RouteContext
@@ -61,10 +89,19 @@ export async function PUT(
   try {
     // Check authentication
     const session = await getServerSession(authOptions);
-    if (!session) {
+    if (!session?.user?.email) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },
         { status: 401 }
+      );
+    }
+
+    // Check if user is admin
+    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
+    if (!isAdmin) {
+      return NextResponse.json(
+        { success: false, error: 'Admin access required' },
+        { status: 403 }
       );
     }
 
@@ -73,12 +110,71 @@ export async function PUT(
 
     const updateData = await request.json();
 
+    // Validate required fields
+    if (!updateData.title || !updateData.content) {
+      return NextResponse.json(
+        { success: false, error: 'Title and content are required' },
+        { status: 400 }
+      );
+    }
+
+    // Clean up tags if present
+    if (updateData.tags && Array.isArray(updateData.tags)) {
+      updateData.tags = updateData.tags.filter((tag: string) =>
+        tag && tag.toLowerCase() !== 'unknown'
+      );
+    }
+
+    // Clean up metadata - remove "Unknown" values
+    if (updateData.cuisine === 'Unknown' || updateData.cuisine === 'unknown') {
+      updateData.cuisine = null;
+    }
+    if (updateData.difficulty === 'Unknown' || updateData.difficulty === 'unknown') {
+      updateData.difficulty = null;
+    }
+
     // Remove fields that shouldn't be updated
     delete updateData._id;
     delete updateData.slug;
     delete updateData.createdAt;
+    delete updateData.createdBy;
 
     const recipesCollection = await getRecipeCollection();
+
+    // Get current recipe to check if content changed
+    const currentRecipe = await recipesCollection.findOne({
+      slug
+    } as Filter<IRecipe>);
+
+    if (!currentRecipe) {
+      return NextResponse.json(
+        { success: false, error: 'Recipe not found' },
+        { status: 404 }
+      );
+    }
+
+    // Check if title or content changed - if so, regenerate embeddings
+    const contentChanged =
+      updateData.title !== currentRecipe.title ||
+      updateData.content !== currentRecipe.content;
+
+    if (contentChanged) {
+      try {
+        const embeddingText = `${updateData.title}\n${updateData.content}`;
+        const embedding = await generateEmbeddings(embeddingText);
+
+        updateData.embedding = {
+          vector: embedding,
+          model: 'voyage-large-2',
+          createdAt: new Date(),
+        };
+      } catch (error) {
+        console.error('Error generating embeddings:', error);
+        // Continue with update even if embeddings fail
+        // Just log the error but don't block the update
+      }
+    }
+
     const result = await recipesCollection.findOneAndUpdate(
       { slug } as Filter<IRecipe>,
       {
@@ -104,7 +200,7 @@ export async function PUT(
   } catch (error) {
     console.error('Recipe update error:', error);
     return NextResponse.json(
-      { success: false, error: 'Internal server error' },
+      { success: false, error: error instanceof Error ? error.message : 'Failed to update recipe' },
       { status: 500 }
     );
   }

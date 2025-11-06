@@ -1,20 +1,155 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import styles from './NewRecipeForm.module.css';
 
+type InputMode = 'text' | 'image';
+
+interface ImageData {
+  file: File;
+  preview: string;
+  data: string;
+  mediaType: string;
+}
+
 export function NewRecipeForm() {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [inputMode, setInputMode] = useState<InputMode>('text');
   const [recipeText, setRecipeText] = useState('');
+  const [images, setImages] = useState<ImageData[]>([]);
+  const [extractedText, setExtractedText] = useState('');
+  const [isExtracting, setIsExtracting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleModeChange = (mode: InputMode) => {
+    setInputMode(mode);
+    setError(null);
+    setExtractedText('');
+  };
+
+  const convertToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.readAsDataURL(file);
+      reader.onload = () => {
+        const result = reader.result as string;
+        // Remove data URL prefix to get just base64 data
+        const base64 = result.split(',')[1];
+        resolve(base64);
+      };
+      reader.onerror = (error) => reject(error);
+    });
+  };
+
+  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    if (files.length > 5) {
+      setError('Maximum 5 images allowed');
+      return;
+    }
+
+    setError(null);
+    const imageDataArray: ImageData[] = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+
+      // Validate file type
+      if (!file.type.startsWith('image/')) {
+        setError(`${file.name} is not an image file`);
+        continue;
+      }
+
+      // Validate file size (max 10MB per image)
+      if (file.size > 10 * 1024 * 1024) {
+        setError(`${file.name} is too large. Maximum size is 10MB`);
+        continue;
+      }
+
+      try {
+        const preview = URL.createObjectURL(file);
+        const base64Data = await convertToBase64(file);
+
+        imageDataArray.push({
+          file,
+          preview,
+          data: base64Data,
+          mediaType: file.type,
+        });
+      } catch (err) {
+        console.error('Error processing image:', err);
+        setError(`Failed to process ${file.name}`);
+      }
+    }
+
+    setImages(imageDataArray);
+  };
+
+  const handleRemoveImage = (index: number) => {
+    const newImages = [...images];
+    URL.revokeObjectURL(newImages[index].preview);
+    newImages.splice(index, 1);
+    setImages(newImages);
+
+    if (newImages.length === 0 && fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleExtractText = async () => {
+    if (images.length === 0) {
+      setError('Please select at least one image');
+      return;
+    }
+
+    setIsExtracting(true);
+    setError(null);
+    setExtractedText('');
+
+    try {
+      const response = await fetch('/api/recipes/extract-from-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          images: images.map(img => ({
+            data: img.data,
+            mediaType: img.mediaType,
+          })),
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to extract text from images');
+      }
+
+      if (data.success && data.data.extractedText) {
+        setExtractedText(data.data.extractedText);
+      } else {
+        throw new Error('No text extracted from images');
+      }
+    } catch (err) {
+      console.error('Error extracting text:', err);
+      setError(err instanceof Error ? err.message : 'Failed to extract text from images. Please try again.');
+    } finally {
+      setIsExtracting(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!recipeText.trim()) {
-      setError('Please paste a recipe');
+    const textToSubmit = inputMode === 'image' ? extractedText : recipeText;
+
+    if (!textToSubmit.trim()) {
+      setError(inputMode === 'image' ? 'Please extract text from images first' : 'Please paste a recipe');
       return;
     }
 
@@ -25,7 +160,7 @@ export function NewRecipeForm() {
       const response = await fetch('/api/recipes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ recipeText: recipeText.trim() }),
+        body: JSON.stringify({ recipeText: textToSubmit.trim() }),
       });
 
       const data = await response.json();
@@ -35,6 +170,9 @@ export function NewRecipeForm() {
       }
 
       if (data.success && data.data.slug) {
+        // Clean up image previews
+        images.forEach(img => URL.revokeObjectURL(img.preview));
+
         // Redirect to the new recipe page
         router.push(`/recipes/${data.data.slug}`);
       } else {
@@ -48,23 +186,166 @@ export function NewRecipeForm() {
   };
 
   const handleCancel = () => {
+    // Clean up image previews
+    images.forEach(img => URL.revokeObjectURL(img.preview));
     router.push('/');
   };
 
   return (
     <form onSubmit={handleSubmit} className={styles.form}>
-      <div className={styles.formGroup}>
-        <textarea
-          id="recipeText"
-          className={styles.textarea}
-          placeholder="Paste your recipe here... Include title, ingredients, instructions, and any other details."
-          value={recipeText}
-          onChange={(e) => setRecipeText(e.target.value)}
-          disabled={isSubmitting}
-          rows={20}
-        />
+      {/* Mode Toggle */}
+      <div className={styles.modeToggle}>
+        <button
+          type="button"
+          className={`${styles.modeButton} ${inputMode === 'text' ? styles.modeButtonActive : ''}`}
+          onClick={() => handleModeChange('text')}
+          disabled={isSubmitting || isExtracting}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="16" y1="13" x2="8" y2="13"></line>
+            <line x1="16" y1="17" x2="8" y2="17"></line>
+            <polyline points="10 9 9 9 8 9"></polyline>
+          </svg>
+          Paste Text
+        </button>
+        <button
+          type="button"
+          className={`${styles.modeButton} ${inputMode === 'image' ? styles.modeButtonActive : ''}`}
+          onClick={() => handleModeChange('image')}
+          disabled={isSubmitting || isExtracting}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+            <circle cx="8.5" cy="8.5" r="1.5"></circle>
+            <polyline points="21 15 16 10 5 21"></polyline>
+          </svg>
+          Upload Images
+        </button>
       </div>
 
+      {/* Text Mode */}
+      {inputMode === 'text' && (
+        <div className={styles.formGroup}>
+          <textarea
+            id="recipeText"
+            className={styles.textarea}
+            placeholder="Paste your recipe here... Include title, ingredients, instructions, and any other details."
+            value={recipeText}
+            onChange={(e) => setRecipeText(e.target.value)}
+            disabled={isSubmitting}
+            rows={20}
+          />
+        </div>
+      )}
+
+      {/* Image Mode */}
+      {inputMode === 'image' && (
+        <>
+          <div className={styles.imageUploadSection}>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              multiple
+              onChange={handleImageSelect}
+              className={styles.fileInput}
+              id="recipeImages"
+              disabled={isExtracting || isSubmitting}
+            />
+            <label htmlFor="recipeImages" className={styles.fileInputLabel}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="17 8 12 3 7 8"></polyline>
+                <line x1="12" y1="3" x2="12" y2="15"></line>
+              </svg>
+              <span>Choose Images</span>
+              <span className={styles.fileInputHint}>JPG, PNG, GIF, WebP (max 5 images, 10MB each)</span>
+            </label>
+          </div>
+
+          {/* Image Previews */}
+          {images.length > 0 && (
+            <div className={styles.imagePreviews}>
+              {images.map((img, index) => (
+                <div key={index} className={styles.imagePreview}>
+                  <img src={img.preview} alt={`Preview ${index + 1}`} />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveImage(index)}
+                    className={styles.removeImageButton}
+                    disabled={isExtracting || isSubmitting}
+                  >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <line x1="18" y1="6" x2="6" y2="18"></line>
+                      <line x1="6" y1="6" x2="18" y2="18"></line>
+                    </svg>
+                  </button>
+                  <span className={styles.imageFileName}>{img.file.name}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Extract Button */}
+          {images.length > 0 && !extractedText && (
+            <div className={styles.extractSection}>
+              <button
+                type="button"
+                onClick={handleExtractText}
+                className={styles.extractButton}
+                disabled={isExtracting || isSubmitting}
+              >
+                {isExtracting ? (
+                  <>
+                    <svg className={styles.spinner} viewBox="0 0 24 24">
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        fill="none"
+                        strokeDasharray="32"
+                        strokeDashoffset="32"
+                      />
+                    </svg>
+                    Extracting Recipe...
+                  </>
+                ) : (
+                  <>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    Extract Recipe from {images.length} Image{images.length > 1 ? 's' : ''}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Extracted Text Preview/Edit */}
+          {extractedText && (
+            <div className={styles.formGroup}>
+              <label htmlFor="extractedText" className={styles.extractedLabel}>
+                Extracted Recipe (you can edit before creating):
+              </label>
+              <textarea
+                id="extractedText"
+                className={styles.textarea}
+                value={extractedText}
+                onChange={(e) => setExtractedText(e.target.value)}
+                disabled={isSubmitting}
+                rows={20}
+              />
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Error Message */}
       {error && (
         <div className={styles.error}>
           <svg
@@ -86,19 +367,25 @@ export function NewRecipeForm() {
         </div>
       )}
 
+      {/* Action Buttons */}
       <div className={styles.actions}>
         <button
           type="button"
           onClick={handleCancel}
           className={styles.cancelButton}
-          disabled={isSubmitting}
+          disabled={isSubmitting || isExtracting}
         >
           Cancel
         </button>
         <button
           type="submit"
           className={styles.submitButton}
-          disabled={isSubmitting || !recipeText.trim()}
+          disabled={
+            isSubmitting ||
+            isExtracting ||
+            (inputMode === 'text' && !recipeText.trim()) ||
+            (inputMode === 'image' && !extractedText.trim())
+          }
         >
           {isSubmitting ? (
             <>
