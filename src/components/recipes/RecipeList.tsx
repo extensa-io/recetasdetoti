@@ -32,7 +32,7 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
     if (providedRecipes === null || providedRecipes === undefined) {
       async function fetchRecipes() {
         try {
-          const response = await fetch('/api/recipes/list');
+          const response = await fetch('/api/recipes');
           const data = await response.json();
 
           if (data.success) {

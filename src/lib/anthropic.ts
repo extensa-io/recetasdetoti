@@ -23,9 +23,9 @@ export async function generateRecipeResponse(prompt: string, context?: string): 
   Provide helpful, accurate cooking advice in Spanish or English based on the user's language.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-3-5-sonnet-20241022',
+    model: 'claude-sonnet-4-5',
     max_tokens: 1000,
-    temperature: 0.7,
+    temperature: 0.8,
     system: systemMessage,
     messages: [
       {

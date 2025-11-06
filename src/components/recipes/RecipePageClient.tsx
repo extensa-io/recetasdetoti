@@ -3,6 +3,8 @@
 import { useState, useCallback } from 'react';
 import { RecipeContent } from './RecipeContent';
 import { ResetProgressButton } from './ResetProgressButton';
+import { RecipeMenu } from './RecipeMenu';
+import { CookingHistory } from './CookingHistory';
 import type { IRecipe } from '@/server/models/recipe.model';
 import styles from './RecipePageClient.module.css';
 
@@ -52,6 +54,10 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
               hasProgress={hasProgress}
               onReset={handleReset}
             />
+            <RecipeMenu
+              recipeSlug={recipe.slug}
+              recipeTitle={recipe.title}
+            />
           </div>
         </div>
       </header>
@@ -64,6 +70,8 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
           resetTrigger={resetTrigger}
         />
       </div>
+
+      <CookingHistory recipeSlug={recipe.slug} />
     </>
   );
 }
