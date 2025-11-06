@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth-config';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
+import { ObjectId } from 'mongodb';
 
 // GET /api/recipes - List all recipes
 export async function GET(request: NextRequest) {
@@ -484,8 +485,9 @@ ${formattedContent}`,
       embedding: {
         vector: embedding,
         model: 'voyage-large-2',
+        createdAt: new Date(),
       },
-      createdBy: session.user.email,
+      createdBy: new ObjectId((session.user as any).id),
       createdAt: new Date(),
       updatedAt: new Date(),
     };

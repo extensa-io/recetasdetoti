@@ -8,9 +8,9 @@ import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
 interface RouteContext {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 }
 
 // GET /api/recipes/[slug]/cooking-history - Get cooking history for a recipe

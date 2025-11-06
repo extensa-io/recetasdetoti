@@ -16,6 +16,9 @@ export interface IRecipe {
   cuisine?: string;
   category?: string[];
   tags?: string[];
+  servings?: string | null;
+  prepTime?: string | null;
+  cookTime?: string | null;
   imageUrl?: string;
   rating?: number;
   reviewCount?: number;

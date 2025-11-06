@@ -7,9 +7,9 @@ import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
 interface RouteContext {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 }
 
 export async function GET(

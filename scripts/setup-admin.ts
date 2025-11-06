@@ -2,7 +2,7 @@
 
 // Environment variables are loaded by tsx --env-file flag in package.json
 import { getDb } from '../src/lib/mongodb';
-import { getUserCollection, ensureUserIndexes } from '../src/server/models/user.model';
+import { getUserCollection } from '../src/server/models/user.model';
 
 const ADMIN_EMAIL = 'nestor.daza@gmail.com';
 
@@ -17,9 +17,6 @@ async function setupAdmin() {
     console.log('Connecting to MongoDB...');
     const db = await getDb();
     console.log('Connected to MongoDB');
-
-    // Ensure indexes
-    await ensureUserIndexes();
 
     // Get user collection
     const userCollection = await getUserCollection();

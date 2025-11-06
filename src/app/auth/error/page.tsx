@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 
@@ -19,47 +20,65 @@ const errorMessages: Record<string, string> = {
   Default: 'An error occurred during authentication.',
 };
 
-export default function AuthErrorPage() {
+function ErrorContent() {
   const searchParams = useSearchParams();
   const error = searchParams.get('error') || 'Default';
 
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center p-24 bg-gradient-to-br from-primary-50 via-secondary-50 to-accent-50">
-      <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
-        <div className="text-center mb-8">
-          <div className="mb-4 text-6xl">⚠️</div>
-          <h1 className="text-3xl font-bold text-primary-500 mb-2">
-            Authentication Error
-          </h1>
-          <p className="text-chocolate-600">
-            {errorMessages[error] || errorMessages.Default}
+    <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
+      <div className="text-center mb-8">
+        <div className="mb-4 text-6xl">⚠️</div>
+        <h1 className="text-3xl font-bold text-primary-500 mb-2">
+          Authentication Error
+        </h1>
+        <p className="text-chocolate-600">
+          {errorMessages[error] || errorMessages.Default}
+        </p>
+      </div>
+
+      <div className="space-y-3">
+        <Link
+          href="/auth/signin"
+          className="block w-full px-6 py-3 rounded-lg bg-primary-500 text-white text-center hover:bg-primary-600 transition font-medium"
+        >
+          Try Again
+        </Link>
+        <Link
+          href="/"
+          className="block w-full px-6 py-3 rounded-lg bg-white border border-chocolate-300 text-chocolate-800 text-center hover:bg-chocolate-50 transition font-medium"
+        >
+          Go Home
+        </Link>
+      </div>
+
+      {error === 'OAuthAccountNotLinked' && (
+        <div className="mt-6 p-4 bg-secondary-50 rounded-lg">
+          <p className="text-sm text-chocolate-700">
+            <strong>Note:</strong> This email is already associated with another sign-in method.
+            Please use the original sign-in method for this account.
           </p>
         </div>
+      )}
+    </div>
+  );
+}
 
-        <div className="space-y-3">
-          <Link
-            href="/auth/signin"
-            className="block w-full px-6 py-3 rounded-lg bg-primary-500 text-white text-center hover:bg-primary-600 transition font-medium"
-          >
-            Try Again
-          </Link>
-          <Link
-            href="/"
-            className="block w-full px-6 py-3 rounded-lg bg-white border border-chocolate-300 text-chocolate-800 text-center hover:bg-chocolate-50 transition font-medium"
-          >
-            Go Home
-          </Link>
-        </div>
-
-        {error === 'OAuthAccountNotLinked' && (
-          <div className="mt-6 p-4 bg-secondary-50 rounded-lg">
-            <p className="text-sm text-chocolate-700">
-              <strong>Note:</strong> This email is already associated with another sign-in method.
-              Please use the original sign-in method for this account.
-            </p>
+export default function AuthErrorPage() {
+  return (
+    <main className="flex min-h-screen flex-col items-center justify-center p-24 bg-gradient-to-br from-primary-50 via-secondary-50 to-accent-50">
+      <Suspense fallback={
+        <div className="bg-white rounded-2xl shadow-xl p-8 max-w-md w-full">
+          <div className="text-center">
+            <div className="mb-4 text-6xl">⚠️</div>
+            <h1 className="text-3xl font-bold text-primary-500 mb-2">
+              Authentication Error
+            </h1>
+            <p className="text-chocolate-600">Loading...</p>
           </div>
-        )}
-      </div>
+        </div>
+      }>
+        <ErrorContent />
+      </Suspense>
     </main>
   );
 }

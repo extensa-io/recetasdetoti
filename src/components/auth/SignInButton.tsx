@@ -26,7 +26,7 @@ export function SignInButton() {
           </div>
         ) : (
           <img
-            src={session.user.image}
+            src={session.user?.image || undefined}
             alt={session.user?.name || 'User'}
             className="w-8 h-8 rounded-full object-cover"
             onError={() => setImageError(true)}

@@ -1,30 +1,25 @@
 // Export interfaces and collection getters
 export {
   type IUser,
-  getUserCollection,
-  ensureUserIndexes
+  getUserCollection
 } from './user.model';
 
 export {
   type IAccount,
-  getAccountCollection,
-  ensureAccountIndexes
+  getAccountCollection
 } from './account.model';
 
 export {
   type ISession,
-  getSessionCollection,
-  ensureSessionIndexes
+  getSessionCollection
 } from './session.model';
 
 export {
   type IVerificationToken,
-  getVerificationTokenCollection,
-  ensureVerificationTokenIndexes
+  getVerificationTokenCollection
 } from './verification-token.model';
 
 export {
   type IRecipe,
-  getRecipeCollection,
-  ensureRecipeIndexes
+  getRecipeCollection
 } from './recipe.model';

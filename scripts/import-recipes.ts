@@ -3,7 +3,6 @@
 // Environment variables are loaded by tsx --env-file flag in package.json
 import { ImportService, MarkdownRecipe } from '../src/server/services/import.service';
 import { getDb } from '../src/lib/mongodb';
-import { ensureRecipeIndexes } from '../src/server/models/recipe.model';
 import fs from 'fs';
 import path from 'path';
 
@@ -66,9 +65,6 @@ async function main() {
     // Connect to MongoDB
     await getDb();
     console.log('✅ Connected to MongoDB\n');
-
-    // Ensure indexes are created
-    await ensureRecipeIndexes();
 
     // Import recipes
     const importService = new ImportService();
