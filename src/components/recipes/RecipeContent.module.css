@@ -155,3 +155,109 @@
 .stepItem label.checked .stepNumber {
   color: #9ca3af;
 }
+
+/* Mobile Responsive */
+@media (max-width: 768px) {
+  .loading {
+    padding: 1.5rem;
+  }
+
+  .resetContainer {
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.75rem;
+  }
+
+  .h2 {
+    font-size: 1.625rem;
+    margin-top: 1.5rem;
+    margin-bottom: 0.875rem;
+  }
+
+  .h3 {
+    font-size: 1.375rem;
+    margin-top: 1.25rem;
+    margin-bottom: 0.625rem;
+  }
+
+  .h4 {
+    font-size: 1.125rem;
+    margin-top: 0.875rem;
+  }
+
+  .ingredientItem,
+  .stepItem {
+    gap: 0.625rem;
+    padding: 0.4375rem;
+  }
+
+  .checkbox {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .stepNumber {
+    min-width: 1.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .loading {
+    padding: 1rem;
+  }
+
+  .resetContainer {
+    margin-bottom: 1rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .resetButton {
+    padding: 0.4375rem 0.875rem;
+    font-size: 0.8125rem;
+  }
+
+  .h2 {
+    font-size: 1.5rem;
+    margin-top: 1.25rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .h3 {
+    font-size: 1.25rem;
+    margin-top: 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .h4 {
+    font-size: 1.0625rem;
+    margin-top: 0.75rem;
+  }
+
+  .text {
+    margin-bottom: 0.875rem;
+    font-size: 0.9375rem;
+  }
+
+  .ingredientItem,
+  .stepItem {
+    gap: 0.5rem;
+    margin-bottom: 0.625rem;
+    padding: 0.375rem;
+  }
+
+  .checkbox {
+    width: 0.9375rem;
+    height: 0.9375rem;
+    margin-top: 0.1875rem;
+  }
+
+  .stepNumber {
+    min-width: 1.5rem;
+    font-size: 0.9375rem;
+  }
+
+  .cancelButton,
+  .confirmButton {
+    padding: 0.5rem 1rem;
+    font-size: 0.8125rem;
+  }
+}

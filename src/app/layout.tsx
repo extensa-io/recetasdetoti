@@ -10,6 +10,11 @@ export const metadata: Metadata = {
   description: 'Advanced Recipe Management with AI - Full-text search, vector search, and intelligent cooking assistance',
   keywords: ['recipes', 'cooking', 'AI', 'search', 'Spanish', 'food'],
   authors: [{ name: 'Las Recetas de Toti' }],
+  viewport: {
+    width: 'device-width',
+    initialScale: 1,
+    maximumScale: 5,
+  },
   icons: {
     icon: [
       { url: '/favicon.ico', sizes: '32x32', type: 'image/x-icon' },

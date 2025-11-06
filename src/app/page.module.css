@@ -128,3 +128,120 @@
   margin-bottom: 1.5rem;
   text-align: center;
 }
+
+/* Mobile Responsive Styles */
+@media (max-width: 1024px) {
+  /* Tablets */
+  .hero {
+    padding: 4rem 2rem;
+  }
+
+  .heroTitle {
+    font-size: 3rem;
+  }
+
+  .features {
+    gap: 1rem;
+  }
+
+  .featureCard {
+    max-width: 18rem;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Mobile landscape & portrait tablets */
+  .nav {
+    padding: 0.75rem 1rem;
+  }
+
+  .navTitle {
+    font-size: 1.25rem;
+  }
+
+  .hero {
+    padding: 3rem 1.5rem;
+  }
+
+  .heroTitle {
+    font-size: 2.5rem;
+  }
+
+  .heroSubtitle {
+    font-size: 1.125rem;
+  }
+
+  .features {
+    flex-direction: column;
+    gap: 1rem;
+    align-items: center;
+  }
+
+  .featureCard {
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .recipesView {
+    padding: 1.5rem 1rem;
+  }
+
+  .recipesTitle {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Mobile portrait */
+  .nav {
+    padding: 0.75rem 1rem;
+  }
+
+  .navContainer {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .navTitle {
+    font-size: 1.125rem;
+  }
+
+  .hero {
+    padding: 2rem 1rem;
+  }
+
+  .heroTitle {
+    font-size: 2rem;
+    line-height: 1.1;
+  }
+
+  .heroSubtitle {
+    font-size: 1rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .featureCard {
+    padding: 1.25rem;
+  }
+
+  .featureTitle {
+    font-size: 1.25rem;
+  }
+
+  .ctaText {
+    font-size: 1rem;
+  }
+
+  .recipesView {
+    padding: 1rem;
+  }
+
+  .recipesContainer {
+    padding: 0;
+  }
+
+  .recipesTitle {
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+  }
+}
