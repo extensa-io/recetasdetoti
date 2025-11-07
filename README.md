@@ -1,6 +1,6 @@
 # Las Recetas de Toti
 
-A modern, AI-powered recipe management application built with Next.js, featuring full-text search, semantic search, and intelligent cooking assistance.
+AI-powered recipe management application built with Next.js, featuring full-text search, semantic search, and intelligent cooking assistance.
 
 ## Features
 
@@ -169,3 +169,4 @@ MIT
 ---
 
 **Las Recetas de Toti** - Making cooking easier with AI ✨
+
