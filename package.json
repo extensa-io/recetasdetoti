@@ -18,6 +18,9 @@
     "@anthropic-ai/sdk": "^0.29.0",
     "@auth/mongodb-adapter": "^3.8.0",
     "@tanstack/react-query": "^5.61.0",
+    "@types/node": "^22.10.1",
+    "@types/react": "^19.0.1",
+    "@types/react-dom": "^19.0.2",
     "autoprefixer": "^10.4.20",
     "clsx": "^2.1.1",
     "dotenv": "^17.2.3",
@@ -30,17 +33,14 @@
     "react-hook-form": "^7.54.0",
     "tailwind-merge": "^2.5.4",
     "tailwindcss": "^3.4.17",
+    "typescript": "^5.7.2",
     "voyageai": "^0.0.5",
     "zod": "^3.24.1",
     "zustand": "^5.0.2"
   },
   "devDependencies": {
-    "@types/node": "^22.10.1",
-    "@types/react": "^19.0.1",
-    "@types/react-dom": "^19.0.2",
     "eslint": "^9.17.0",
     "eslint-config-next": "^15.1.0",
-    "tsx": "^4.19.2",
-    "typescript": "^5.7.2"
+    "tsx": "^4.19.2"
   }
 }
