@@ -12,7 +12,6 @@ AI-powered recipe management application, featuring full-text search, semantic s
 - **User Authentication**: Secure Google OAuth authentication
 - **Admin Features**: Create and manage recipes (admin-only)
 - **Responsive Design**: Mobile-first design that works on all devices
-- **Spanish/Latin Theme**: Beautiful color palette inspired by Spanish cuisine
 
 ## Tech Stack
 
@@ -169,5 +168,6 @@ MIT
 ---
 
 **Las Recetas de Toti** - Making cooking easier with AI ✨
+
 
 
