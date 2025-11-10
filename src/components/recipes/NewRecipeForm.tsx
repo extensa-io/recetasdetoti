@@ -4,7 +4,7 @@ import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import styles from './NewRecipeForm.module.css';
 
-type InputMode = 'text' | 'image';
+type InputMode = 'text' | 'image' | 'url';
 
 interface ImageData {
   file: File;
@@ -19,6 +19,7 @@ export function NewRecipeForm() {
 
   const [inputMode, setInputMode] = useState<InputMode>('text');
   const [recipeText, setRecipeText] = useState('');
+  const [recipeUrl, setRecipeUrl] = useState('');
   const [images, setImages] = useState<ImageData[]>([]);
   const [extractedText, setExtractedText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
@@ -143,13 +144,55 @@ export function NewRecipeForm() {
     }
   };
 
+  const handleExtractFromUrl = async () => {
+    if (!recipeUrl.trim()) {
+      setError('Please enter a URL');
+      return;
+    }
+
+    setIsExtracting(true);
+    setError(null);
+    setExtractedText('');
+
+    try {
+      const response = await fetch('/api/recipes/extract-from-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: recipeUrl.trim() }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to extract recipe from URL');
+      }
+
+      if (data.success && data.data.extractedText) {
+        setExtractedText(data.data.extractedText);
+      } else {
+        throw new Error('No recipe extracted from URL');
+      }
+    } catch (err) {
+      console.error('Error extracting from URL:', err);
+      setError(err instanceof Error ? err.message : 'Failed to extract recipe from URL. Please try again.');
+    } finally {
+      setIsExtracting(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const textToSubmit = inputMode === 'image' ? extractedText : recipeText;
+    const textToSubmit = inputMode === 'text' ? recipeText : extractedText;
 
     if (!textToSubmit.trim()) {
-      setError(inputMode === 'image' ? 'Please extract text from images first' : 'Please paste a recipe');
+      if (inputMode === 'text') {
+        setError('Please paste a recipe');
+      } else if (inputMode === 'image') {
+        setError('Please extract text from images first');
+      } else {
+        setError('Please extract recipe from URL first');
+      }
       return;
     }
 
@@ -222,6 +265,18 @@ export function NewRecipeForm() {
             <polyline points="21 15 16 10 5 21"></polyline>
           </svg>
           Upload Images
+        </button>
+        <button
+          type="button"
+          className={`${styles.modeButton} ${inputMode === 'url' ? styles.modeButtonActive : ''}`}
+          onClick={() => handleModeChange('url')}
+          disabled={isSubmitting || isExtracting}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </svg>
+          Import from URL
         </button>
       </div>
 
@@ -345,6 +400,79 @@ export function NewRecipeForm() {
         </>
       )}
 
+      {/* URL Mode */}
+      {inputMode === 'url' && (
+        <>
+          <div className={styles.formGroup}>
+            <input
+              type="url"
+              id="recipeUrl"
+              className={styles.urlInput}
+              placeholder="https://example.com/recipe-page"
+              value={recipeUrl}
+              onChange={(e) => setRecipeUrl(e.target.value)}
+              disabled={isExtracting || isSubmitting}
+            />
+          </div>
+
+          {/* Extract Button */}
+          {recipeUrl.trim() && !extractedText && (
+            <div className={styles.extractSection}>
+              <button
+                type="button"
+                onClick={handleExtractFromUrl}
+                className={styles.extractButton}
+                disabled={isExtracting || isSubmitting}
+              >
+                {isExtracting ? (
+                  <>
+                    <svg className={styles.spinner} viewBox="0 0 24 24">
+                      <circle
+                        cx="12"
+                        cy="12"
+                        r="10"
+                        stroke="currentColor"
+                        strokeWidth="4"
+                        fill="none"
+                        strokeDasharray="32"
+                        strokeDashoffset="32"
+                      />
+                    </svg>
+                    Extracting Recipe from URL...
+                  </>
+                ) : (
+                  <>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="7 10 12 15 17 10"></polyline>
+                      <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    Extract Recipe from URL
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {/* Extracted Text Preview/Edit */}
+          {extractedText && (
+            <div className={styles.formGroup}>
+              <label htmlFor="extractedTextUrl" className={styles.extractedLabel}>
+                Extracted Recipe (you can edit before creating):
+              </label>
+              <textarea
+                id="extractedTextUrl"
+                className={styles.textarea}
+                value={extractedText}
+                onChange={(e) => setExtractedText(e.target.value)}
+                disabled={isSubmitting}
+                rows={20}
+              />
+            </div>
+          )}
+        </>
+      )}
+
       {/* Error Message */}
       {error && (
         <div className={styles.error}>
@@ -384,7 +512,8 @@ export function NewRecipeForm() {
             isSubmitting ||
             isExtracting ||
             (inputMode === 'text' && !recipeText.trim()) ||
-            (inputMode === 'image' && !extractedText.trim())
+            (inputMode === 'image' && !extractedText.trim()) ||
+            (inputMode === 'url' && !extractedText.trim())
           }
         >
           {isSubmitting ? (
