@@ -209,3 +209,187 @@
     stroke-dashoffset: 0;
   }
 }
+
+/* Share Dialog Styles */
+.shareDialog {
+  background: white;
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 500px;
+  width: 100%;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+}
+
+.shareHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.shareHeader h3 {
+  margin: 0;
+  font-size: 20px;
+  color: #3B2F2F;
+  font-weight: 600;
+}
+
+.closeButton {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  color: #6b7280;
+  transition: color 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.closeButton:hover {
+  color: #3B2F2F;
+}
+
+.shareDescription {
+  margin: 0 0 20px 0;
+  font-size: 14px;
+  color: #666;
+  line-height: 1.5;
+}
+
+.shareDescription strong {
+  color: #3B2F2F;
+}
+
+.success {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  background-color: #d4edda;
+  border: 1px solid #c3e6cb;
+  border-radius: 6px;
+  color: #155724;
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.success svg {
+  flex-shrink: 0;
+}
+
+.shareOptions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.shareOption {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px;
+  background: #f9fafb;
+  border: 2px solid #e5e7eb;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  color: #3B2F2F;
+  transition: all 0.2s ease;
+}
+
+.shareOption:hover {
+  background: white;
+  border-color: #E34234;
+  color: #E34234;
+}
+
+.shareOption svg {
+  width: 32px;
+  height: 32px;
+}
+
+.emailShare {
+  border-top: 1px solid #e5e7eb;
+  padding-top: 20px;
+}
+
+.emailLabel {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #3B2F2F;
+  margin-bottom: 8px;
+}
+
+.emailInputGroup {
+  display: flex;
+  gap: 8px;
+}
+
+.emailInput {
+  flex: 1;
+  padding: 10px 14px;
+  border: 2px solid #e5e7eb;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #3B2F2F;
+  transition: border-color 0.2s ease;
+}
+
+.emailInput:focus {
+  outline: none;
+  border-color: #E34234;
+}
+
+.emailInput:disabled {
+  background-color: #f3f4f6;
+  cursor: not-allowed;
+}
+
+.emailButton {
+  padding: 10px 14px;
+  background-color: #E34234;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  color: white;
+  transition: all 0.2s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+}
+
+.emailButton:hover:not(:disabled) {
+  background-color: #c23226;
+}
+
+.emailButton:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.emailButton svg {
+  width: 20px;
+  height: 20px;
+}
+
+@media (max-width: 480px) {
+  .shareDialog {
+    padding: 20px;
+    max-width: 100%;
+  }
+
+  .shareOptions {
+    grid-template-columns: 1fr;
+  }
+
+  .shareOption {
+    flex-direction: row;
+    justify-content: center;
+  }
+}

@@ -57,6 +57,7 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
             <RecipeMenu
               recipeSlug={recipe.slug}
               recipeTitle={recipe.title}
+              recipeDescription={recipe.description}
             />
           </div>
         </div>
