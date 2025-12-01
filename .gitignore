@@ -21,3 +21,8 @@ yarn-error.log*
 
 # Assets directory (contains recipe files and other assets)
 /assets/
+# Next.js build output
+.next/
+
+# Claude Code
+.claude/
