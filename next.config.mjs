@@ -4,8 +4,7 @@ const nextConfig = {
   output: 'standalone',
   serverExternalPackages: ['mongodb'],
   experimental: {
-    // Workaround for React 19 + next-auth v4 compatibility issue
-    // Skip static generation for error pages to avoid context issues
+    // Workaround for React 19 + next-auth v4 global error prerendering issue
     staticGenerationRetryCount: 0,
   },
   images: {
