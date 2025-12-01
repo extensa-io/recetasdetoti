@@ -1,0 +1,24 @@
+#!/bin/bash
+
+# Git pre-push hook - Run build before push
+# This ensures code compiles successfully before pushing to remote
+
+echo "🔨 Running build before push..."
+echo ""
+
+# Run the build
+npm run build
+
+# Check if build was successful
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "❌ Build failed! Push aborted."
+  echo "Fix the build errors and try again."
+  exit 1
+fi
+
+echo ""
+echo "✅ Build successful! Proceeding with push..."
+echo ""
+
+exit 0

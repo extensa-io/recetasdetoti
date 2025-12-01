@@ -6,13 +6,15 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "start": "node .next/standalone/server.js",
+    "start:next": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
     "docker": "docker-compose up",
     "import-recipes": "tsx --env-file=.env scripts/import-recipes.ts",
     "clear-recipes": "tsx --env-file=.env scripts/clear-recipes.ts",
-    "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts"
+    "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts",
+    "prepare": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.29.0",
