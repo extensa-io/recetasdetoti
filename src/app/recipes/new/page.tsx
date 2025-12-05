@@ -1,12 +1,13 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+export const dynamic = 'force-dynamic';
+
+import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import { SignInButton } from '@/components/auth/SignInButton';
 import { NewRecipeForm } from '@/components/recipes/NewRecipeForm';
 import styles from './page.module.css';
 
 export default async function NewRecipePage() {
-  const session = await getServerSession(authOptions);
+  const session = await auth();
 
   if (!session) {
     redirect('/');

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { generateRecipeResponse } from '@/lib/anthropic';
 import { getDb } from '@/lib/mongodb';
 import { Recipe } from '@/types';
@@ -8,7 +7,7 @@ import { Recipe } from '@/types';
 export async function POST(request: NextRequest) {
   try {
     // Check authentication
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },

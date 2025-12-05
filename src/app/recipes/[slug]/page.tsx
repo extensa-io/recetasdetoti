@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { getRecipeCollection } from '@/server/models/recipe.model';
@@ -9,13 +8,13 @@ import { RecipePageClient } from '@/components/recipes/RecipePageClient';
 import styles from './page.module.css';
 
 interface RecipePageProps {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 }
 
 export default async function RecipePage({ params }: RecipePageProps) {
-  const session = await getServerSession(authOptions);
+  const session = await auth();
 
   if (!session) {
     redirect('/');

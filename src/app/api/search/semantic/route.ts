@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { searchRecipesVector } from '@/server/models/recipe.model';
 import { EmbeddingService } from '@/server/services/embedding.service';
 
@@ -14,7 +13,7 @@ import { EmbeddingService } from '@/server/services/embedding.service';
 export async function GET(request: NextRequest) {
   try {
     // Check authentication
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },

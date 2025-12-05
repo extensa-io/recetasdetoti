@@ -1,8 +1,7 @@
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from './auth-config';
+import { auth } from '@/auth';
 
 export async function getSession() {
-  return await getServerSession(authOptions);
+  return await auth();
 }
 
 export async function getCurrentUser() {
@@ -12,10 +11,10 @@ export async function getCurrentUser() {
 
 export async function requireAuth() {
   const session = await getSession();
-  
+
   if (!session?.user) {
     throw new Error('Unauthorized');
   }
-  
+
   return session.user;
 }

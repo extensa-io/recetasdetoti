@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { getUserCollection } from '@/server/models/user.model';
 
 /**
@@ -8,7 +7,7 @@ import { getUserCollection } from '@/server/models/user.model';
  */
 export async function isCurrentUserAdmin(): Promise<boolean> {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await auth();
 
     if (!session?.user?.email) {
       return false;

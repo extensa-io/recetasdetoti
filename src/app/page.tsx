@@ -1,11 +1,12 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+export const dynamic = 'force-dynamic';
+
+import { auth } from '@/auth';
 import { SignInButton } from '@/components/auth/SignInButton';
 import { RecipesView } from '@/components/recipes/RecipesView';
 import styles from './page.module.css';
 
 export default async function Home() {
-  const session = await getServerSession(authOptions);
+  const session = await auth();
 
   return (
     <main className={styles.main}>

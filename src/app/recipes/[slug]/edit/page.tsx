@@ -1,20 +1,19 @@
-import { getServerSession } from 'next-auth';
 import { redirect } from 'next/navigation';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { EditRecipeForm } from '@/components/recipes/EditRecipeForm';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
 interface EditRecipePageProps {
-  params: {
+  params: Promise<{
     slug: string;
-  };
+  }>;
 }
 
 export default async function EditRecipePage({ params }: EditRecipePageProps) {
   // Check authentication and admin status
-  const session = await getServerSession(authOptions);
+  const session = await auth();
   if (!session?.user?.email) {
     redirect('/auth/signin');
   }

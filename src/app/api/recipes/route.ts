@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth-config';
+import { auth } from '@/auth';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { ObjectId } from 'mongodb';
@@ -9,7 +8,7 @@ import { ObjectId } from 'mongodb';
 export async function GET(request: NextRequest) {
   try {
     // Check authentication
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },
@@ -153,7 +152,7 @@ Convert the following recipe text to this format. USE THE SAME LANGUAGE AS THE R
 export async function POST(request: NextRequest) {
   try {
     // 1. Check authentication
-    const session = await getServerSession(authOptions);
+    const session = await auth();
     if (!session?.user?.email) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized' },
