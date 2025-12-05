@@ -367,3 +367,17 @@
     stroke-dashoffset: 32;
   }
 }
+
+/* Mobile Responsive Styles */
+@media (max-width: 768px) {
+  .modeToggle {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .modeButton {
+    width: 100%;
+    padding: 1rem;
+    font-size: 0.875rem;
+  }
+}
