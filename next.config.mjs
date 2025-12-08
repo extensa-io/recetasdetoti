@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ['mongodb'],
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -12,9 +13,6 @@ const nextConfig = {
         pathname: '/**',
       },
     ],
-  },
-  experimental: {
-    serverComponentsExternalPackages: ['mongodb'],
   },
 };
 
