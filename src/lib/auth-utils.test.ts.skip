@@ -1,0 +1,581 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { isCurrentUserAdmin, isUserAdmin, requireAdmin } from './auth-utils';
+import type { IUser } from '@/server/models/user.model';
+
+// Mock the auth module
+vi.mock('@/auth', () => ({
+  auth: vi.fn(),
+}));
+
+// Mock the user model
+vi.mock('@/server/models/user.model', () => ({
+  getUserCollection: vi.fn(),
+}));
+
+describe('auth-utils', () => {
+  let mockFindOne: ReturnType<typeof vi.fn>;
+  let mockUserCollection: any;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    mockFindOne = vi.fn();
+    mockUserCollection = { findOne: mockFindOne };
+
+    const userModel = await import('@/server/models/user.model');
+    vi.mocked(userModel.getUserCollection).mockResolvedValue(mockUserCollection);
+  });
+
+  describe('isCurrentUserAdmin', () => {
+    describe('Happy paths', () => {
+      it('should return true for admin user', async () => {
+        const mockSession = {
+          user: { email: 'admin@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'admin@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: true,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(true);
+        expect(mockFindOne).toHaveBeenCalledWith({ email: 'admin@example.com' });
+      });
+
+      it('should return false for non-admin user', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: false,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('Unauthenticated scenarios', () => {
+      it('should return false when no session exists', async () => {
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(null);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+        expect(mockFindOne).not.toHaveBeenCalled();
+      });
+
+      it('should return false when session has no user', async () => {
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue({} as any);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+        expect(mockFindOne).not.toHaveBeenCalled();
+      });
+
+      it('should return false when user has no email', async () => {
+        const mockSession = {
+          user: { name: 'Test User' },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+        expect(mockFindOne).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('User not found scenarios', () => {
+      it('should return false when user is not found in database', async () => {
+        const mockSession = {
+          user: { email: 'nonexistent@example.com' },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(null);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('Authorization edge cases', () => {
+      it('should return false when user has no authorization field', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+      });
+
+      it('should return false when authorization.isAdmin is undefined', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+          } as any,
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+      });
+
+      it('should return false when authorization.isAdmin is explicitly false', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: false,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+      });
+
+      it('should handle admin user who is not approved', async () => {
+        const mockSession = {
+          user: { email: 'admin@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'admin@example.com',
+          authorization: {
+            isApproved: false,
+            isAdmin: true,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(true); // Still admin even if not approved
+      });
+    });
+
+    describe('Error handling', () => {
+      it('should return false and log error on database error', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockRejectedValue(new Error('Database connection failed'));
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+        expect(consoleSpy).toHaveBeenCalledWith(
+          'Error checking admin status:',
+          expect.any(Error)
+        );
+
+        consoleSpy.mockRestore();
+      });
+
+      it('should return false on auth service error', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockRejectedValue(new Error('Auth service error'));
+
+        const result = await isCurrentUserAdmin();
+        expect(result).toBe(false);
+        expect(consoleSpy).toHaveBeenCalled();
+
+        consoleSpy.mockRestore();
+      });
+    });
+  });
+
+  describe('isUserAdmin', () => {
+    describe('Happy paths', () => {
+      it('should return true for admin user', async () => {
+        const mockUser: Partial<IUser> = {
+          email: 'admin@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: true,
+          },
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin('admin@example.com');
+        expect(result).toBe(true);
+        expect(mockFindOne).toHaveBeenCalledWith({ email: 'admin@example.com' });
+      });
+
+      it('should return false for non-admin user', async () => {
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: false,
+          },
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin('user@example.com');
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('User not found scenarios', () => {
+      it('should return false when user is not found', async () => {
+        mockFindOne.mockResolvedValue(null);
+
+        const result = await isUserAdmin('nonexistent@example.com');
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('Authorization edge cases', () => {
+      it('should return false when user has no authorization field', async () => {
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin('user@example.com');
+        expect(result).toBe(false);
+      });
+
+      it('should return false when authorization.isAdmin is undefined', async () => {
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+          } as any,
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin('user@example.com');
+        expect(result).toBe(false);
+      });
+    });
+
+    describe('Email validation', () => {
+      it('should handle emails with different cases', async () => {
+        const mockUser: Partial<IUser> = {
+          email: 'Admin@Example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: true,
+          },
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin('Admin@Example.com');
+        expect(result).toBe(true);
+        expect(mockFindOne).toHaveBeenCalledWith({ email: 'Admin@Example.com' });
+      });
+
+      it('should handle empty email', async () => {
+        mockFindOne.mockResolvedValue(null);
+
+        const result = await isUserAdmin('');
+        expect(result).toBe(false);
+        expect(mockFindOne).toHaveBeenCalledWith({ email: '' });
+      });
+
+      it('should handle special characters in email', async () => {
+        const email = 'user+test@example.com';
+        const mockUser: Partial<IUser> = {
+          email,
+          authorization: {
+            isApproved: true,
+            isAdmin: true,
+          },
+        };
+
+        mockFindOne.mockResolvedValue(mockUser);
+
+        const result = await isUserAdmin(email);
+        expect(result).toBe(true);
+      });
+    });
+
+    describe('Error handling', () => {
+      it('should return false and log error on database error', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        mockFindOne.mockRejectedValue(new Error('Database connection failed'));
+
+        const result = await isUserAdmin('user@example.com');
+        expect(result).toBe(false);
+        expect(consoleSpy).toHaveBeenCalledWith(
+          'Error checking admin status:',
+          expect.any(Error)
+        );
+
+        consoleSpy.mockRestore();
+      });
+
+      it('should handle network timeout errors', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        mockFindOne.mockRejectedValue(new Error('Connection timeout'));
+
+        const result = await isUserAdmin('user@example.com');
+        expect(result).toBe(false);
+
+        consoleSpy.mockRestore();
+      });
+    });
+  });
+
+  describe('requireAdmin', () => {
+    describe('Happy paths', () => {
+      it('should not throw for admin user', async () => {
+        const mockSession = {
+          user: { email: 'admin@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'admin@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: true,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        await expect(requireAdmin()).resolves.toBeUndefined();
+      });
+    });
+
+    describe('Unauthorized scenarios', () => {
+      it('should throw for non-admin user', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: false,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+      });
+
+      it('should throw when no session exists', async () => {
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(null);
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+      });
+
+      it('should throw when user is not found in database', async () => {
+        const mockSession = {
+          user: { email: 'nonexistent@example.com' },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(null);
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+      });
+
+      it('should throw when user has no authorization field', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+      });
+
+      it('should throw when authorization.isAdmin is false', async () => {
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'user@example.com',
+          authorization: {
+            isApproved: true,
+            isAdmin: false,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+      });
+    });
+
+    describe('Error handling', () => {
+      it('should throw on database error', async () => {
+        const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+        const mockSession = {
+          user: { email: 'user@example.com' },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockRejectedValue(new Error('Database connection failed'));
+
+        await expect(requireAdmin()).rejects.toThrow('Admin access required');
+
+        consoleSpy.mockRestore();
+      });
+    });
+
+    describe('Special scenarios', () => {
+      it('should not throw for admin even if not approved', async () => {
+        const mockSession = {
+          user: { email: 'admin@example.com' },
+        };
+
+        const mockUser: Partial<IUser> = {
+          email: 'admin@example.com',
+          authorization: {
+            isApproved: false,
+            isAdmin: true,
+          },
+        };
+
+        const { auth } = await import('@/auth');
+        vi.mocked(auth).mockResolvedValue(mockSession as any);
+        mockFindOne.mockResolvedValue(mockUser);
+
+        await expect(requireAdmin()).resolves.toBeUndefined();
+      });
+    });
+  });
+
+  describe('Integration scenarios', () => {
+    it('should handle concurrent admin checks', async () => {
+      const mockSession = {
+        user: { email: 'admin@example.com' },
+      };
+
+      const mockUser: Partial<IUser> = {
+        email: 'admin@example.com',
+        authorization: {
+          isApproved: true,
+          isAdmin: true,
+        },
+      };
+
+      const { auth } = await import('@/auth');
+      vi.mocked(auth).mockResolvedValue(mockSession as any);
+      mockFindOne.mockResolvedValue(mockUser);
+
+      const [result1, result2, result3] = await Promise.all([
+        isCurrentUserAdmin(),
+        isCurrentUserAdmin(),
+        isCurrentUserAdmin(),
+      ]);
+
+      expect(result1).toBe(true);
+      expect(result2).toBe(true);
+      expect(result3).toBe(true);
+    });
+
+    it('should handle mixed admin status checks', async () => {
+      const mockUser1: Partial<IUser> = {
+        email: 'admin@example.com',
+        authorization: {
+          isApproved: true,
+          isAdmin: true,
+        },
+      };
+
+      const mockUser2: Partial<IUser> = {
+        email: 'user@example.com',
+        authorization: {
+          isApproved: true,
+          isAdmin: false,
+        },
+      };
+
+      mockFindOne
+        .mockResolvedValueOnce(mockUser1)
+        .mockResolvedValueOnce(mockUser2);
+
+      const [isAdmin, isNotAdmin] = await Promise.all([
+        isUserAdmin('admin@example.com'),
+        isUserAdmin('user@example.com'),
+      ]);
+
+      expect(isAdmin).toBe(true);
+      expect(isNotAdmin).toBe(false);
+    });
+  });
+});

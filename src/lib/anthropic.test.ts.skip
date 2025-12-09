@@ -1,0 +1,565 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+// Mock Anthropic SDK
+const mockCreate = vi.fn();
+vi.mock('@anthropic-ai/sdk', () => {
+  return {
+    default: vi.fn().mockImplementation(() => ({
+      messages: {
+        create: mockCreate,
+      },
+    })),
+  };
+});
+
+describe('anthropic integration', () => {
+  let originalEnv: NodeJS.ProcessEnv;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    originalEnv = { ...process.env };
+    process.env.ANTHROPIC_API_KEY = 'test-api-key';
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.resetModules();
+  });
+
+  describe('Initialization', () => {
+    it('should initialize with API key from environment', async () => {
+      process.env.ANTHROPIC_API_KEY = 'test-key-123';
+
+      vi.resetModules();
+      const Anthropic = (await import('@anthropic-ai/sdk')).default;
+      await import('./anthropic');
+
+      expect(Anthropic).toHaveBeenCalledWith({
+        apiKey: 'test-key-123',
+      });
+    });
+
+    it('should throw error when ANTHROPIC_API_KEY is missing', async () => {
+      delete process.env.ANTHROPIC_API_KEY;
+
+      vi.resetModules();
+
+      await expect(async () => {
+        await import('./anthropic');
+      }).rejects.toThrow('ANTHROPIC_API_KEY environment variable is required');
+    });
+
+    it('should throw error when ANTHROPIC_API_KEY is empty string', async () => {
+      process.env.ANTHROPIC_API_KEY = '';
+
+      vi.resetModules();
+
+      await expect(async () => {
+        await import('./anthropic');
+      }).rejects.toThrow('ANTHROPIC_API_KEY environment variable is required');
+    });
+  });
+
+  describe('generateEmbedding', () => {
+    it('should throw error as embedding service is not implemented', async () => {
+      vi.resetModules();
+      const { generateEmbedding } = await import('./anthropic');
+
+      await expect(generateEmbedding('test text')).rejects.toThrow(
+        'Embedding service not implemented'
+      );
+    });
+
+    it('should throw error for empty text', async () => {
+      vi.resetModules();
+      const { generateEmbedding } = await import('./anthropic');
+
+      await expect(generateEmbedding('')).rejects.toThrow(
+        'Embedding service not implemented'
+      );
+    });
+
+    it('should throw error for long text', async () => {
+      vi.resetModules();
+      const { generateEmbedding } = await import('./anthropic');
+
+      const longText = 'a'.repeat(10000);
+      await expect(generateEmbedding(longText)).rejects.toThrow(
+        'Embedding service not implemented'
+      );
+    });
+  });
+
+  describe('generateRecipeResponse', () => {
+    describe('Happy paths', () => {
+      it('should generate response for simple prompt', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Here is a great chicken soup recipe...',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('Tell me about chicken soup');
+
+        expect(result).toBe('Here is a great chicken soup recipe...');
+        expect(mockCreate).toHaveBeenCalledWith({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 1000,
+          temperature: 0.8,
+          system: expect.stringContaining('cooking assistant'),
+          messages: [
+            {
+              role: 'user',
+              content: 'Tell me about chicken soup',
+            },
+          ],
+        });
+      });
+
+      it('should generate response with context', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Based on the recipe provided...',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const context = 'Recipe: Chicken Soup\nIngredients: chicken, water, salt';
+        const result = await generateRecipeResponse(
+          'How do I make this?',
+          context
+        );
+
+        expect(result).toBe('Based on the recipe provided...');
+        expect(mockCreate).toHaveBeenCalledWith({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 1000,
+          temperature: 0.8,
+          system: expect.stringContaining(context),
+          messages: [
+            {
+              role: 'user',
+              content: 'How do I make this?',
+            },
+          ],
+        });
+      });
+
+      it('should include context in system message when provided', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Response text',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question', 'Context information');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            system: expect.stringContaining('Context information'),
+          })
+        );
+      });
+    });
+
+    describe('Response handling', () => {
+      it('should handle non-text response type', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'image',
+              data: 'base64data',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('Tell me a recipe');
+
+        expect(result).toBe('Sorry, I could not generate a response.');
+      });
+
+      it('should handle empty content array', async () => {
+        const mockResponse = {
+          content: [],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('Tell me a recipe');
+
+        expect(result).toBe('Sorry, I could not generate a response.');
+      });
+
+      it('should handle undefined content', async () => {
+        const mockResponse = {};
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await expect(generateRecipeResponse('Tell me a recipe')).rejects.toThrow();
+      });
+
+      it('should return first text content when multiple blocks exist', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'First response',
+            },
+            {
+              type: 'text',
+              text: 'Second response',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('Question');
+
+        expect(result).toBe('First response');
+      });
+    });
+
+    describe('Error handling', () => {
+      it('should throw error when API call fails', async () => {
+        mockCreate.mockRejectedValue(new Error('API Error'));
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await expect(generateRecipeResponse('Question')).rejects.toThrow('API Error');
+      });
+
+      it('should throw error on network timeout', async () => {
+        mockCreate.mockRejectedValue(new Error('Network timeout'));
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await expect(generateRecipeResponse('Question')).rejects.toThrow('Network timeout');
+      });
+
+      it('should throw error on rate limit', async () => {
+        mockCreate.mockRejectedValue(new Error('Rate limit exceeded'));
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await expect(generateRecipeResponse('Question')).rejects.toThrow('Rate limit exceeded');
+      });
+
+      it('should throw error on invalid API key', async () => {
+        mockCreate.mockRejectedValue(new Error('Invalid API key'));
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await expect(generateRecipeResponse('Question')).rejects.toThrow('Invalid API key');
+      });
+    });
+
+    describe('Different languages', () => {
+      it('should handle Spanish prompts', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Aquí está la receta...',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('¿Cómo hago sopa de pollo?');
+
+        expect(result).toBe('Aquí está la receta...');
+      });
+
+      it('should handle English prompts', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Here is the recipe...',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('How do I make chicken soup?');
+
+        expect(result).toBe('Here is the recipe...');
+      });
+    });
+
+    describe('Edge cases', () => {
+      it('should handle empty prompt', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Please provide more details.',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('');
+
+        expect(result).toBe('Please provide more details.');
+      });
+
+      it('should handle very long prompts', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Response to long prompt',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const longPrompt = 'a'.repeat(5000);
+        const result = await generateRecipeResponse(longPrompt);
+
+        expect(result).toBe('Response to long prompt');
+      });
+
+      it('should handle special characters in prompt', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Recipe with special ingredients',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('Recipe with café & crème brûlée?');
+
+        expect(result).toBe('Recipe with special ingredients');
+      });
+
+      it('should handle emojis in prompt', async () => {
+        const mockResponse = {
+          content: [
+            {
+              type: 'text',
+              text: 'Great choice! 🍝',
+            },
+          ],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const result = await generateRecipeResponse('How to make 🍕 pizza?');
+
+        expect(result).toBe('Great choice! 🍝');
+      });
+    });
+
+    describe('Model configuration', () => {
+      it('should use correct model name', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            model: 'claude-sonnet-4-5',
+          })
+        );
+      });
+
+      it('should use correct max_tokens', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            max_tokens: 1000,
+          })
+        );
+      });
+
+      it('should use correct temperature', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            temperature: 0.8,
+          })
+        );
+      });
+    });
+
+    describe('System message', () => {
+      it('should include cooking assistant description', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            system: expect.stringContaining('cooking assistant'),
+          })
+        );
+      });
+
+      it('should mention Las Recetas de Toti', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            system: expect.stringContaining('Las Recetas de Toti'),
+          })
+        );
+      });
+
+      it('should mention Spanish and English support', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        await generateRecipeResponse('Question');
+
+        expect(mockCreate).toHaveBeenCalledWith(
+          expect.objectContaining({
+            system: expect.stringContaining('Spanish or English'),
+          })
+        );
+      });
+    });
+
+    describe('Concurrent requests', () => {
+      it('should handle multiple concurrent requests', async () => {
+        const mockResponse = {
+          content: [{ type: 'text', text: 'Response' }],
+        };
+
+        mockCreate.mockResolvedValue(mockResponse);
+
+        vi.resetModules();
+        const { generateRecipeResponse } = await import('./anthropic');
+
+        const [result1, result2, result3] = await Promise.all([
+          generateRecipeResponse('Question 1'),
+          generateRecipeResponse('Question 2'),
+          generateRecipeResponse('Question 3'),
+        ]);
+
+        expect(result1).toBe('Response');
+        expect(result2).toBe('Response');
+        expect(result3).toBe('Response');
+        expect(mockCreate).toHaveBeenCalledTimes(3);
+      });
+    });
+  });
+});
