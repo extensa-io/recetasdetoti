@@ -92,11 +92,20 @@ export async function POST(request: NextRequest) {
       });
 
       if (!fetchResponse.ok) {
+        const fetchErrorMessage = (() => {
+          switch (fetchResponse.status) {
+            case 401: return 'This page requires a login. Try copying the recipe text manually instead.';
+            case 402: return 'This page is behind a paywall. Try a free recipe site like allrecipes.com or food.com.';
+            case 403: return 'This website blocked the request. Try copying the recipe text manually instead.';
+            case 404: return 'Page not found. Please double-check the URL and try again.';
+            case 429: return 'The website is rate-limiting requests. Please wait a moment and try again.';
+            default:
+              if (fetchResponse.status >= 500) return 'The recipe website is currently unavailable. Please try again later.';
+              return `The website returned an error (${fetchResponse.status}). Please try a different URL.`;
+          }
+        })();
         return NextResponse.json(
-          {
-            success: false,
-            error: `Failed to fetch URL: ${fetchResponse.status} ${fetchResponse.statusText}`,
-          },
+          { success: false, error: fetchErrorMessage },
           { status: 400 }
         );
       }
@@ -105,10 +114,13 @@ export async function POST(request: NextRequest) {
       htmlContent = stripHtmlToText(rawHtml);
     } catch (error: any) {
       console.error('URL fetch error:', error);
+      const isTimeout = error?.name === 'TimeoutError' || error?.message?.includes('timeout');
       return NextResponse.json(
         {
           success: false,
-          error: `Failed to fetch URL: ${error.message || 'Network error or timeout'}`,
+          error: isTimeout
+            ? 'The website took too long to respond. Please try again or use a different URL.'
+            : 'Could not reach the website. Please check the URL and try again.',
         },
         { status: 400 }
       );
@@ -148,7 +160,7 @@ ${htmlContent}`,
       return NextResponse.json(
         {
           success: false,
-          error: `AI extraction failed: ${error.message || 'Could not extract recipe from webpage'}`,
+          error: 'Recipe extraction failed. Please try again or paste the recipe text manually.',
         },
         { status: 500 }
       );
@@ -162,7 +174,7 @@ ${htmlContent}`,
       return NextResponse.json(
         {
           success: false,
-          error: extractedText || 'Failed to extract recipe from webpage. Please ensure the URL contains a recipe.',
+          error: 'No recipe found on this page. Make sure the URL points directly to a recipe, then try again.',
         },
         { status: 400 }
       );
