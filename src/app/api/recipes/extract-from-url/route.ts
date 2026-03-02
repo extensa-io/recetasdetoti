@@ -2,6 +2,42 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { anthropic } from '@/lib/anthropic';
 
+function stripHtmlToText(html: string): string {
+  // Remove script, style, nav, footer, header blocks entirely
+  let text = html
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<nav[\s\S]*?<\/nav>/gi, '')
+    .replace(/<footer[\s\S]*?<\/footer>/gi, '')
+    .replace(/<header[\s\S]*?<\/header>/gi, '')
+    .replace(/<aside[\s\S]*?<\/aside>/gi, '');
+
+  // Replace block-level tags with newlines to preserve structure
+  text = text.replace(/<\/(p|div|li|h[1-6]|br|tr|td|th)>/gi, '\n');
+
+  // Strip remaining tags
+  text = text.replace(/<[^>]+>/g, '');
+
+  // Decode common HTML entities
+  text = text
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ');
+
+  // Collapse excessive whitespace/blank lines
+  text = text.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
+  // Limit to ~100k characters to stay well within token limits
+  if (text.length > 100_000) {
+    text = text.substring(0, 100_000);
+  }
+
+  return text;
+}
+
 export async function POST(request: NextRequest) {
   try {
     // Check authentication and admin
@@ -65,12 +101,8 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      htmlContent = await fetchResponse.text();
-
-      // Check if content is too large (limit to 1MB)
-      if (htmlContent.length > 1024 * 1024) {
-        htmlContent = htmlContent.substring(0, 1024 * 1024);
-      }
+      const rawHtml = await fetchResponse.text();
+      htmlContent = stripHtmlToText(rawHtml);
     } catch (error: any) {
       console.error('URL fetch error:', error);
       return NextResponse.json(
@@ -105,7 +137,7 @@ IMPORTANT INSTRUCTIONS:
 
 If you cannot find a recipe in the content, respond with exactly: "ERROR: No recipe found on this page"
 
-HTML content from ${validUrl.hostname}:
+Page text content from ${validUrl.hostname}:
 
 ${htmlContent}`,
           },
