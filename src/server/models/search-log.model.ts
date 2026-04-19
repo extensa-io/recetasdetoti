@@ -16,7 +16,6 @@ export interface ISearchLog {
     cuisine?: string;
     difficulty?: string;
     maxTime?: number;
-    tags?: string[];
   };
   sessionId?: string;
   responseTime?: number;

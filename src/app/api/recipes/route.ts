@@ -379,7 +379,6 @@ Respond with ONLY a JSON object:
 {
   "difficulty": "easy", "medium", or "hard",
   "cuisine": "cuisine type (e.g., Italian, Mexican, Spanish, Brazilian, Asian, American, etc.)",
-  "tags": ["tag1", "tag2", "tag3"],
   "servings": "number or range (e.g., '4' or '4-6')",
   "prepTime": "preparation time (e.g., '15 minutes')",
   "cookTime": "cooking time (e.g., '30 minutes')"
@@ -388,11 +387,6 @@ Respond with ONLY a JSON object:
 IMPORTANT Guidelines:
 - difficulty: base on complexity and number of steps (easy/medium/hard)
 - cuisine: identify the SPECIFIC cuisine type. Be specific (e.g., "Spanish", "Brazilian", not "Latin American")
-- tags: ALWAYS provide 3-6 relevant descriptive tags based on the recipe characteristics:
-  * Dietary: "vegetarian", "vegan", "gluten-free", "dairy-free"
-  * Meal type: "appetizer", "main course", "dessert", "side dish", "breakfast"
-  * Characteristics: "quick", "comfort food", "spicy", "healthy", "seafood", "baked"
-  * Occasion: "party", "weeknight", "holiday"
 - servings, prepTime, cookTime: extract from recipe if present
 - NEVER use "Unknown" or "unknown" as a value
 - Use null for any field you genuinely cannot determine from the recipe
@@ -428,7 +422,6 @@ ${formattedContent}`,
       metadata = {
         difficulty: null,
         cuisine: null,
-        tags: [],
         servings: null,
         prepTime: null,
         cookTime: null,
@@ -445,14 +438,6 @@ ${formattedContent}`,
     if (metadata.difficulty === 'Unknown' || metadata.difficulty === 'unknown') {
       metadata.difficulty = null;
     }
-    // Ensure tags is an array and filter out any "Unknown" tags
-    if (!Array.isArray(metadata.tags)) {
-      metadata.tags = [];
-    }
-    metadata.tags = metadata.tags.filter((tag: string) =>
-      tag && tag.toLowerCase() !== 'unknown'
-    );
-
     // 5. Generate embeddings
     const embeddingText = `${metadata.title}\n${formattedContent}`;
     const embedding = await generateEmbeddings(embeddingText);
@@ -477,7 +462,6 @@ ${formattedContent}`,
       content: formattedContent,
       difficulty: metadata.difficulty || null,
       cuisine: metadata.cuisine || null,
-      tags: Array.isArray(metadata.tags) ? metadata.tags : [],
       servings: metadata.servings || null,
       prepTime: metadata.prepTime || null,
       cookTime: metadata.cookTime || null,

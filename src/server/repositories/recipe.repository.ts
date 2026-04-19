@@ -36,17 +36,6 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
     );
   }
 
-  async findByTags(tags: string[], limit: number = 10): Promise<IRecipe[]> {
-    return this.find(
-      { tags: { $in: tags } } as Filter<IRecipe>,
-      {
-        sort: { rating: -1 },
-        limit,
-        projection: { 'embedding.vector': 0 }
-      }
-    );
-  }
-
   async findByDifficulty(difficulty: string, limit: number = 10): Promise<IRecipe[]> {
     return this.find(
       { difficulty } as Filter<IRecipe>,
@@ -143,21 +132,6 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
     return result || null;
   }
 
-  async getSimilarByTags(recipeId: string | ObjectId, tags: string[], limit: number = 6): Promise<IRecipe[]> {
-    const objectId = typeof recipeId === 'string' ? new ObjectId(recipeId) : recipeId;
-    return this.find(
-      {
-        _id: { $ne: objectId },
-        tags: { $in: tags }
-      } as Filter<IRecipe>,
-      {
-        sort: { rating: -1 },
-        limit,
-        projection: { 'embedding.vector': 0 }
-      }
-    );
-  }
-
   async getSimilarByCuisine(recipeId: string | ObjectId, cuisine: string, limit: number = 6): Promise<IRecipe[]> {
     const objectId = typeof recipeId === 'string' ? new ObjectId(recipeId) : recipeId;
     return this.find(
@@ -191,20 +165,6 @@ export class RecipeRepository extends BaseRepository<IRecipe> {
       },
       { $sort: { count: -1 } },
       { $limit: 20 }
-    ]);
-  }
-
-  async getTagStats(): Promise<any[]> {
-    return this.aggregate([
-      { $unwind: '$tags' },
-      {
-        $group: {
-          _id: '$tags',
-          count: { $sum: 1 }
-        }
-      },
-      { $sort: { count: -1 } },
-      { $limit: 50 }
     ]);
   }
 

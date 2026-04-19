@@ -35,7 +35,7 @@ export async function generateRecipeResponse(prompt: string, context?: string): 
     ],
   });
 
-  return message.content[0].type === 'text' 
-    ? message.content[0].text 
+  return message.content.length > 0 && message.content[0].type === 'text'
+    ? message.content[0].text
     : 'Sorry, I could not generate a response.';
 }

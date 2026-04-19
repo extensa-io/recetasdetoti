@@ -3,7 +3,7 @@ import { auth } from '@/auth';
 import { searchRecipesFullText } from '@/server/models/recipe.model';
 
 /**
- * GET /api/search/fulltext?q=query&cuisine=italian&difficulty=easy&tags=pasta,main&limit=20&skip=0
+ * GET /api/search/fulltext?q=query&cuisine=italian&difficulty=easy&limit=20&skip=0
  *
  * Full-text search using Atlas Search with fuzzy matching
  * Requires: recipe_search_index on MongoDB Atlas
@@ -24,8 +24,6 @@ export async function GET(request: NextRequest) {
     const query = searchParams.get('q') || '';
     const cuisine = searchParams.get('cuisine') || undefined;
     const difficulty = searchParams.get('difficulty') || undefined;
-    const tagsParam = searchParams.get('tags');
-    const tags = tagsParam ? tagsParam.split(',').map(t => t.trim()) : undefined;
     const limit = parseInt(searchParams.get('limit') || '10', 10);
     const skip = parseInt(searchParams.get('skip') || '0', 10);
 
@@ -41,7 +39,6 @@ export async function GET(request: NextRequest) {
     const results = await searchRecipesFullText(query, {
       cuisine,
       difficulty,
-      tags,
       limit: Math.min(limit, 100), // Cap at 100 results
       skip: Math.max(skip, 0),
     });
@@ -51,7 +48,7 @@ export async function GET(request: NextRequest) {
       data: {
         results,
         query,
-        filters: { cuisine, difficulty, tags },
+        filters: { cuisine, difficulty },
         pagination: { limit, skip, count: results.length },
       },
     });

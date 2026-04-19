@@ -117,13 +117,6 @@ export async function PUT(
       );
     }
 
-    // Clean up tags if present
-    if (updateData.tags && Array.isArray(updateData.tags)) {
-      updateData.tags = updateData.tags.filter((tag: string) =>
-        tag && tag.toLowerCase() !== 'unknown'
-      );
-    }
-
     // Clean up metadata - remove "Unknown" values
     if (updateData.cuisine === 'Unknown' || updateData.cuisine === 'unknown') {
       updateData.cuisine = null;

@@ -9,7 +9,6 @@ export interface Recipe {
   servings?: number;
   difficulty?: 'easy' | 'medium' | 'hard';
   cuisine?: string;
-  tags?: string[];
   imageUrl?: string;
   createdAt?: Date;
   updatedAt?: Date;
@@ -41,7 +40,6 @@ export interface SearchRequest {
     cuisine?: string;
     difficulty?: string;
     maxPreparationTime?: number;
-    tags?: string[];
   };
   limit?: number;
   offset?: number;

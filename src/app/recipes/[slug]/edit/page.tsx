@@ -44,7 +44,6 @@ export default async function EditRecipePage({ params }: EditRecipePageProps) {
     content: recipe.content,
     difficulty: recipe.difficulty || '',
     cuisine: recipe.cuisine || '',
-    tags: recipe.tags || [],
     servings: recipe.servings || '',
     prepTime: recipe.prepTime || '',
     cookTime: recipe.cookTime || '',

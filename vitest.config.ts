@@ -11,14 +11,35 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
+      // Only measure coverage on business-logic source files
+      include: [
+        'src/lib/**/*.ts',
+        'src/server/**/*.ts',
+      ],
       exclude: [
         'node_modules/',
         '.next/',
         'dist/',
+        'coverage/',
         '**/*.config.{js,ts}',
         '**/*.d.ts',
-        'coverage/',
+        // Exclude test files themselves
+        '**/*.test.ts',
+        '**/*.spec.ts',
+        // Exclude Next.js pages, layouts, and pure-type files from threshold
+        'src/app/**',
+        'src/components/**',
+        'src/types/**',
+        // Auth config wires NextAuth — tested via integration, not unit
+        'src/auth.ts',
+        'src/auth.config.ts',
       ],
+      thresholds: {
+        statements: 80,
+        branches: 75,
+        functions: 80,
+        lines: 80,
+      },
     },
   },
   resolve: {

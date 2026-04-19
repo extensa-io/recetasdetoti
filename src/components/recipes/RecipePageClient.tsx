@@ -38,15 +38,6 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
             {recipe.cuisine && (
               <span className={styles.cuisine}>{recipe.cuisine}</span>
             )}
-            {recipe.tags && recipe.tags.length > 0 && (
-              <div className={styles.tags}>
-                {recipe.tags.map((tag) => (
-                  <span key={tag} className={styles.tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            )}
           </div>
           <div className={styles.metaRight}>
             <ResetProgressButton

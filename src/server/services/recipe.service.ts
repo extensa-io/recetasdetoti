@@ -9,7 +9,6 @@ export interface RecipeSearchOptions {
   cuisine?: string;
   difficulty?: 'easy' | 'medium' | 'hard';
   maxTime?: number;
-  tags?: string[];
   page?: number;
   limit?: number;
   sortBy?: 'relevance' | 'rating' | 'createdAt' | 'totalTime';
@@ -41,7 +40,6 @@ export class RecipeService {
       cuisine,
       difficulty,
       maxTime,
-      tags,
       page = 1,
       limit = 12,
       sortBy = 'relevance',
@@ -120,14 +118,11 @@ export class RecipeService {
     const recipe = await this.getRecipeById(recipeId);
     if (!recipe) return [];
 
-    // Find recipes with similar tags and cuisine
+    // Find recipes with similar cuisine
     return this.recipeRepo.find(
       {
         _id: { $ne: new ObjectId(recipeId) },
-        $or: [
-          { cuisine: recipe.cuisine },
-          { tags: { $in: recipe.tags || [] } }
-        ]
+        cuisine: recipe.cuisine
       } as Filter<IRecipe>,
       {
         sort: { rating: -1 },
@@ -157,7 +152,7 @@ export class RecipeService {
   }
 
   async vectorSearch(query: string, options: RecipeSearchOptions, startTime: number): Promise<RecipeSearchResult> {
-    const { cuisine, difficulty, maxTime, tags, page = 1, limit = 12, userId } = options;
+    const { cuisine, difficulty, maxTime, page = 1, limit = 12, userId } = options;
 
     try {
       // Generate embedding for the query
@@ -181,7 +176,6 @@ export class RecipeService {
       if (cuisine) matchConditions.cuisine = cuisine;
       if (difficulty) matchConditions.difficulty = difficulty;
       if (maxTime) matchConditions.totalTime = { $lte: maxTime };
-      if (tags && tags.length > 0) matchConditions.tags = { $in: tags };
 
       if (Object.keys(matchConditions).length > 0) {
         pipeline.push({ $match: matchConditions });
@@ -208,7 +202,7 @@ export class RecipeService {
         query,
         searchType: 'vector',
         resultsCount: total,
-        filters: { cuisine, difficulty, maxTime, tags },
+        filters: { cuisine, difficulty, maxTime },
         responseTime: Date.now() - startTime
       });
 
@@ -277,11 +271,10 @@ export class RecipeService {
         query,
         searchType: 'hybrid',
         resultsCount: total,
-        filters: { 
-          cuisine: options.cuisine, 
-          difficulty: options.difficulty, 
-          maxTime: options.maxTime, 
-          tags: options.tags 
+        filters: {
+          cuisine: options.cuisine,
+          difficulty: options.difficulty,
+          maxTime: options.maxTime
         },
         responseTime: Date.now() - startTime
       });
@@ -306,7 +299,6 @@ export class RecipeService {
       cuisine,
       difficulty,
       maxTime,
-      tags,
       page = 1,
       limit = 12,
       sortBy = 'relevance',
@@ -332,10 +324,6 @@ export class RecipeService {
       filter.totalTime = { $lte: maxTime };
     }
     
-    if (tags && tags.length > 0) {
-      filter.tags = { $in: tags };
-    }
-
     // Determine search type
     const searchType = query ? 'text' : 'filter';
 
@@ -375,7 +363,7 @@ export class RecipeService {
         query: query || '',
         searchType,
         resultsCount: result.total,
-        filters: { cuisine, difficulty, maxTime, tags },
+        filters: { cuisine, difficulty, maxTime },
         responseTime: Date.now() - startTime
       });
     }

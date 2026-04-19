@@ -15,7 +15,6 @@ export interface IRecipe {
   difficulty?: 'easy' | 'medium' | 'hard';
   cuisine?: string;
   category?: string[];
-  tags?: string[];
   servings?: string | null;
   prepTime?: string | null;
   cookTime?: string | null;
@@ -46,11 +45,10 @@ export async function searchRecipesFullText(
     skip?: number;
     cuisine?: string;
     difficulty?: string;
-    tags?: string[];
   } = {}
 ) {
   const collection = await getRecipeCollection();
-  const { limit = 10, skip = 0, cuisine, difficulty, tags } = options;
+  const { limit = 10, skip = 0, cuisine, difficulty } = options;
 
   const pipeline: any[] = [
     {
@@ -71,16 +69,6 @@ export async function searchRecipesFullText(
           filter: [
             ...(cuisine ? [{ equals: { path: 'cuisine', value: cuisine } }] : []),
             ...(difficulty ? [{ equals: { path: 'difficulty', value: difficulty } }] : []),
-            ...(tags && tags.length > 0
-              ? [
-                  {
-                    in: {
-                      path: 'tags',
-                      value: tags,
-                    },
-                  },
-                ]
-              : []),
           ],
         },
       },
@@ -98,7 +86,6 @@ export async function searchRecipesFullText(
         slug: 1,
         difficulty: 1,
         cuisine: 1,
-        tags: 1,
         rating: 1,
         reviewCount: 1,
         score: 1,
@@ -157,7 +144,6 @@ export async function searchRecipesVector(
         slug: 1,
         difficulty: 1,
         cuisine: 1,
-        tags: 1,
         rating: 1,
         reviewCount: 1,
         score: 1,

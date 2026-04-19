@@ -67,7 +67,7 @@ export class ImportService {
           };
 
           // Create search text by combining title and content
-          searchText = this.generateSearchText(title, content, metadata.tags);
+          searchText = this.generateSearchText(title, content);
 
           console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens) using ${embedding.model}`);
         } catch (error) {
@@ -105,7 +105,7 @@ export class ImportService {
     return results;
   }
 
-  private generateSearchText(title: string, content: string, tags?: string[]): string {
+  private generateSearchText(title: string, content: string): string {
     // Extract text from markdown content (remove markdown syntax)
     const cleanContent = content
       .replace(/#{1,6}\s+/g, '') // Remove headers
@@ -117,7 +117,7 @@ export class ImportService {
       .replace(/\n/g, ' ') // Replace newlines with spaces
       .trim();
 
-    return `${title} ${cleanContent} ${(tags || []).join(' ')}`.toLowerCase();
+    return `${title} ${cleanContent}`.toLowerCase();
   }
 
   private parseRecipeMetadata(content: string, title: string): Partial<IRecipe> {
@@ -161,52 +161,16 @@ export class ImportService {
       }
     }
 
-    // Extract tags from content
-    const tags: string[] = [];
-
-    // Recipe type tags
-    const typePatterns = {
-      'soup': /soup|broth|bisque|gazpacho|stew/i,
-      'salad': /salad|slaw/i,
-      'dessert': /cake|cookie|pie|dessert|sweet|chocolate|vanilla/i,
-      'bread': /bread|loaf|baguette|focaccia|naan/i,
-      'meat': /beef|pork|lamb|chicken|turkey|meat/i,
-      'seafood': /fish|salmon|tuna|shrimp|crab|seafood|mussels|calamares/i,
-      'vegetarian': /vegetarian|veggie|vegetable/i,
-      'pasta': /pasta|spaghetti|linguine|penne|orzo/i,
-      'rice': /rice|risotto|paella|biryani/i,
-      'sauce': /sauce|dressing|marinade|dip/i,
-      'drink': /drink|cocktail|smoothie|mojito|sangrita/i,
-      'appetizer': /appetizer|starter|tapas|dip/i,
-      'main course': /main|entree|dinner/i,
-      'breakfast': /breakfast|morning|brunch/i,
-      'grilled': /grilled|bbq|barbecue|plancha/i,
-      'baked': /baked|roasted|oven/i,
-      'fried': /fried|crispy|tempura/i,
-      'spicy': /spicy|hot|jalapeño|chili|pepper/i,
-      'comfort food': /comfort|hearty|warming|cozy/i
-    };
-
-    for (const [tag, pattern] of Object.entries(typePatterns)) {
-      if (pattern.test(titleAndContent)) {
-        tags.push(tag);
-      }
-    }
-
-    if (tags.length > 0) {
-      metadata.tags = tags;
-    }
-
-    // Extract category
-    if (tags.includes('dessert')) {
+    // Extract category from content
+    if (/cake|cookie|pie|dessert|sweet|chocolate|vanilla/i.test(titleAndContent)) {
       metadata.category = ['dessert'];
-    } else if (tags.includes('appetizer')) {
+    } else if (/appetizer|starter|tapas|dip/i.test(titleAndContent)) {
       metadata.category = ['appetizer'];
-    } else if (tags.includes('main course') || tags.includes('meat') || tags.includes('seafood')) {
+    } else if (/main|entree|dinner|beef|pork|lamb|chicken|turkey|meat|fish|salmon|tuna|shrimp|crab|seafood|mussels|calamares/i.test(titleAndContent)) {
       metadata.category = ['main course'];
-    } else if (tags.includes('soup') || tags.includes('salad')) {
+    } else if (/soup|broth|bisque|gazpacho|stew|salad|slaw/i.test(titleAndContent)) {
       metadata.category = ['soup & salad'];
-    } else if (tags.includes('drink')) {
+    } else if (/drink|cocktail|smoothie|mojito|sangrita/i.test(titleAndContent)) {
       metadata.category = ['beverage'];
     }
 

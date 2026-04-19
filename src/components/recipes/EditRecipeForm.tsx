@@ -11,7 +11,6 @@ interface RecipeData {
   content: string;
   difficulty: string;
   cuisine: string;
-  tags: string[];
   servings: string;
   prepTime: string;
   cookTime: string;
@@ -28,7 +27,6 @@ export function EditRecipeForm({ recipe }: EditRecipeFormProps) {
     content: recipe.content,
     difficulty: recipe.difficulty,
     cuisine: recipe.cuisine,
-    tags: recipe.tags.join(', '),
     servings: recipe.servings,
     prepTime: recipe.prepTime,
     cookTime: recipe.cookTime,
@@ -55,18 +53,11 @@ export function EditRecipeForm({ recipe }: EditRecipeFormProps) {
     setError(null);
 
     try {
-      // Parse tags from comma-separated string
-      const tagsArray = formData.tags
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter((tag) => tag.length > 0);
-
       const updateData = {
         title: formData.title.trim(),
         content: formData.content.trim(),
         difficulty: formData.difficulty || null,
         cuisine: formData.cuisine || null,
-        tags: tagsArray,
         servings: formData.servings || null,
         prepTime: formData.prepTime || null,
         cookTime: formData.cookTime || null,
@@ -234,25 +225,6 @@ export function EditRecipeForm({ recipe }: EditRecipeFormProps) {
           </div>
         </div>
 
-        {/* Tags */}
-        <div className={styles.formGroup}>
-          <label htmlFor="tags" className={styles.label}>
-            Tags
-          </label>
-          <input
-            type="text"
-            id="tags"
-            name="tags"
-            className={styles.input}
-            placeholder="Separate tags with commas, e.g., vegetarian, quick, healthy"
-            value={formData.tags}
-            onChange={handleChange}
-            disabled={isSubmitting}
-          />
-          <p className={styles.helpText}>
-            Separate multiple tags with commas
-          </p>
-        </div>
       </div>
 
       {error && (
