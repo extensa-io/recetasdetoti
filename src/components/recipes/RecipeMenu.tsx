@@ -9,15 +9,18 @@ interface RecipeMenuProps {
   recipeSlug: string;
   recipeTitle: string;
   recipeDescription?: string;
+  recipeLanguage?: string;
+  hasBilingualData?: boolean;
 }
 
-export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription }: RecipeMenuProps) {
+export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, recipeLanguage, hasBilingualData }: RecipeMenuProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const [isOpen, setIsOpen] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showShareDialog, setShowShareDialog] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isGeneratingBilingual, setIsGeneratingBilingual] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shareSuccess, setShareSuccess] = useState<string | null>(null);
   const [emailInput, setEmailInput] = useState('');
@@ -25,6 +28,31 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription }: Recip
 
   // Check if user is admin
   const isAdmin = (session?.user as any)?.authorization?.isAdmin === true;
+
+  const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
+  const showBilingualOption = isAdmin && recipeLanguage && BILINGUAL_LANGS.has(recipeLanguage) && !hasBilingualData;
+
+  const handleGenerateBilingual = async () => {
+    setIsOpen(false);
+    setIsGeneratingBilingual(true);
+    setError(null);
+
+    try {
+      const response = await fetch(`/api/recipes/${recipeSlug}/bilingual`, { method: 'POST' });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || 'Failed to generate bilingual data');
+      }
+
+      // Reload page to show the bilingual view
+      router.refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate bilingual data');
+    } finally {
+      setIsGeneratingBilingual(false);
+    }
+  };
 
   const handleEdit = () => {
     setIsOpen(false);
@@ -187,6 +215,23 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription }: Recip
                 </svg>
                 Share Recipe
               </button>
+              {showBilingualOption && (
+                <button
+                  className={styles.menuItem}
+                  onClick={handleGenerateBilingual}
+                  disabled={isGeneratingBilingual}
+                >
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 8l6 6"></path>
+                    <path d="M4 14l6-6 2-3"></path>
+                    <path d="M2 5h12"></path>
+                    <path d="M7 2h1"></path>
+                    <path d="M22 22l-5-10-5 10"></path>
+                    <path d="M14 18h6"></path>
+                  </svg>
+                  {isGeneratingBilingual ? 'Generating…' : 'Generate bilingual data'}
+                </button>
+              )}
               {isAdmin && (
                 <>
                   <button className={styles.menuItem} onClick={handleEdit}>

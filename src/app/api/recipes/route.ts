@@ -154,7 +154,7 @@ If you're unsure or it could plausibly be a food name (even if unusual), set sho
 
 Also determine:
 - Does the text contain a valid recipe with ingredients and preparation steps?
-- What language is the text in? Be specific: Italian → "it", French → "fr", Portuguese → "pt", Spanish → "es", English → "en", anything else → "other"
+- What is the PRIMARY original language of the recipe? Look at the ingredient names and cooking instructions — ignore any English translations that may appear alongside. Be specific: Italian → "it", French → "fr", Portuguese → "pt", Spanish → "es", English → "en", anything else → "other". If the text contains BOTH Italian/French/Portuguese AND English side by side, report the non-English language (e.g. "it" not "en").
 
 Respond with ONLY a JSON object:
 {
@@ -243,8 +243,12 @@ ${recipeText}`,
       if (bilingualResult.status === 'fulfilled' && bilingualResult.value !== null) {
         bilingualData = bilingualResult.value;
       } else {
-        // Non-fatal: log and continue without bilingual data
-        console.error('Bilingual data generation failed:', bilingualResult.status === 'rejected' ? bilingualResult.reason : 'returned null');
+        const reason = bilingualResult.status === 'rejected' ? bilingualResult.reason : 'returned null';
+        console.error('Bilingual data generation failed:', reason);
+        return NextResponse.json(
+          { success: false, error: 'Could not generate bilingual data for this recipe. Please try importing again.' },
+          { status: 500 }
+        );
       }
 
     } else if (detectedLanguage !== 'en' && detectedLanguage !== 'es') {

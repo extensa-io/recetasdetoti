@@ -145,7 +145,8 @@ IMPORTANT INSTRUCTIONS:
 5. Format as plain text with clear sections
 6. Do NOT add any introductions, explanations, or extra text
 7. Do NOT format as markdown or add headers
-8. Just extract the recipe text as written on the page
+8. If the page shows the recipe in TWO languages side by side (e.g. Italian and English columns), extract ONLY the non-English version (the original language). Do NOT merge or interleave both languages.
+9. Otherwise extract the recipe text as written on the page
 
 If you cannot find a recipe in the content, respond with exactly: "ERROR: No recipe found on this page"
 
