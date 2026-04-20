@@ -30,7 +30,8 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, recipeL
   const isAdmin = (session?.user as any)?.authorization?.isAdmin === true;
 
   const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
-  const showBilingualOption = isAdmin && recipeLanguage && BILINGUAL_LANGS.has(recipeLanguage) && !hasBilingualData;
+  // Show for admins when bilingual data is missing and language is either a bilingual language or unknown
+  const showBilingualOption = isAdmin && !hasBilingualData && (!recipeLanguage || BILINGUAL_LANGS.has(recipeLanguage));
 
   const handleGenerateBilingual = async () => {
     setIsOpen(false);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { getRecipeCollection } from '@/server/models/recipe.model';
-import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
+import { generateBilingualData, BILINGUAL_LANGUAGES, detectLanguageFromContent } from '@/lib/bilingual';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
@@ -31,19 +31,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ success: false, error: 'Recipe not found' }, { status: 404 });
     }
 
-    const language = recipe.language;
-    if (!language || !BILINGUAL_LANGUAGES.has(language)) {
+    // Prefer originalContent (the native-language text); fall back to content
+    const sourceText = recipe.originalContent ?? recipe.content;
+
+    // Use stored language; fall back to heuristic detection if unset
+    const language = recipe.language ?? detectLanguageFromContent(recipe.title, sourceText);
+
+    if (!BILINGUAL_LANGUAGES.has(language)) {
       return NextResponse.json(
         {
           success: false,
-          error: `Bilingual data is only supported for Italian, French, and Portuguese recipes. This recipe's language is "${language ?? 'unknown'}".`,
+          error: `Bilingual data is only supported for Italian, French, and Portuguese recipes. Detected language: "${language}".`,
         },
         { status: 400 }
       );
     }
-
-    // Prefer originalContent (the native-language text); fall back to content
-    const sourceText = recipe.originalContent ?? recipe.content;
 
     const bilingualData = await generateBilingualData(sourceText, language);
     if (!bilingualData) {
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     await recipesCollection.updateOne(
       { slug } as Filter<IRecipe>,
-      { $set: { bilingualData, updatedAt: new Date() } }
+      { $set: { bilingualData, language, updatedAt: new Date() } }
     );
 
     return NextResponse.json({ success: true, data: { bilingualData } });
