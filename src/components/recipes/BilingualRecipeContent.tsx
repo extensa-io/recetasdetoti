@@ -132,9 +132,15 @@ export function BilingualRecipeContent({
               <li
                 key={i}
                 className={`${styles.ingItem} ${checkedIngredients.has(i) ? styles.checked : ''}`}
-                onClick={() => toggleIngredient(i)}
               >
-                {ing.original}
+                <input
+                  type="checkbox"
+                  id={`bil-ing-${i}`}
+                  checked={checkedIngredients.has(i)}
+                  onChange={() => toggleIngredient(i)}
+                  className={styles.checkbox}
+                />
+                <label htmlFor={`bil-ing-${i}`}>{ing.original}</label>
               </li>
             ))}
           </ul>
@@ -166,6 +172,13 @@ export function BilingualRecipeContent({
             style={{ animationDelay: `${i * 0.05}s` }}
           >
             <div className={`${styles.stepCell} ${styles.stepCellOrig}`}>
+              <input
+                type="checkbox"
+                id={`bil-step-${i}`}
+                checked={checkedSteps.has(i)}
+                onChange={() => toggleStep(i)}
+                className={styles.checkbox}
+              />
               <span className={styles.stepNum}>{i + 1}</span>
               <span><StepWithVocab text={step.original} vocab={step.vocab} /></span>
             </div>

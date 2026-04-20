@@ -107,12 +107,19 @@
 .ingItem {
   font-family: var(--font-crimson), Georgia, serif;
   font-size: 1rem;
-  padding: 0.35rem 1rem;
-  cursor: pointer;
+  padding: 0.35rem 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
   transition: background 0.15s, opacity 0.15s;
   border-bottom: 1px solid transparent;
   user-select: none;
   line-height: 1.4;
+}
+
+.ingItem label {
+  cursor: pointer;
+  flex: 1;
 }
 
 .ingItem:hover {
@@ -125,8 +132,20 @@
 
 .ingItem.checked {
   opacity: 0.4;
+}
+
+.ingItem.checked label {
   text-decoration: line-through;
   text-decoration-color: var(--tomato);
+}
+
+/* ── Checkbox ────────────────────────────────────────────────────────────── */
+.checkbox {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  accent-color: var(--tomato, #c0392b);
 }
 
 /* ── Steps container ─────────────────────────────────────────────────────────── */

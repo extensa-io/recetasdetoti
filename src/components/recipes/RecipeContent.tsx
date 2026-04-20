@@ -22,7 +22,6 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
   const [checkedSteps, setCheckedSteps] = useState<Set<number>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
 
-  // Handle reset trigger from parent
   useEffect(() => {
     if (resetTrigger && resetTrigger > 0) {
       setCheckedIngredients(new Set());
@@ -32,16 +31,11 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetTrigger]);
 
-  // Parse content into sections
-  const sections = parseContent(content);
-
-  // Load progress on mount
   useEffect(() => {
     async function loadProgress() {
       try {
         const response = await fetch(`/api/recipes/${slug}/progress`);
         const data = await response.json();
-
         if (data.success && data.data) {
           const ingredients = new Set<number>(data.data.checkedIngredients || []);
           const steps = new Set<number>(data.data.checkedSteps || []);
@@ -55,12 +49,10 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
         setIsLoading(false);
       }
     }
-
     loadProgress();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  // Save progress when checkboxes change
   const saveProgress = async (ingredients: Set<number>, steps: Set<number>) => {
     try {
       await fetch(`/api/recipes/${slug}/progress`, {
@@ -78,29 +70,21 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
 
   const toggleIngredient = (index: number) => {
     setCheckedIngredients((prev) => {
-      const newChecked = new Set(prev);
-      if (newChecked.has(index)) {
-        newChecked.delete(index);
-      } else {
-        newChecked.add(index);
-      }
-      void saveProgress(newChecked, checkedSteps);
-      onProgressChange?.(newChecked, checkedSteps);
-      return newChecked;
+      const next = new Set(prev);
+      next.has(index) ? next.delete(index) : next.add(index);
+      void saveProgress(next, checkedSteps);
+      onProgressChange?.(next, checkedSteps);
+      return next;
     });
   };
 
   const toggleStep = (index: number) => {
     setCheckedSteps((prev) => {
-      const newChecked = new Set(prev);
-      if (newChecked.has(index)) {
-        newChecked.delete(index);
-      } else {
-        newChecked.add(index);
-      }
-      void saveProgress(checkedIngredients, newChecked);
-      onProgressChange?.(checkedIngredients, newChecked);
-      return newChecked;
+      const next = new Set(prev);
+      next.has(index) ? next.delete(index) : next.add(index);
+      void saveProgress(checkedIngredients, next);
+      onProgressChange?.(checkedIngredients, next);
+      return next;
     });
   };
 
@@ -108,67 +92,97 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
     return <div className={styles.loading}>Loading recipe...</div>;
   }
 
-  return (
-    <div className={styles.content}>
-      {sections.map((section, idx) => {
-        switch (section.type) {
-          case 'heading':
-            const Tag = `h${section.level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-            return (
-              <Tag key={idx} className={styles[`h${section.level}`]}>
-                {section.content}
-              </Tag>
-            );
+  const sections = parseContent(content);
 
-          case 'ingredient':
+  // Render sections, grouping consecutive ingredients into one box
+  const nodes: React.ReactNode[] = [];
+  let i = 0;
+
+  while (i < sections.length) {
+    const s = sections[i];
+
+    if (s.type === 'ingredient') {
+      // Collect all consecutive ingredients into one bordered box
+      const items: Section[] = [];
+      while (i < sections.length && sections[i].type === 'ingredient') {
+        items.push(sections[i++]);
+      }
+      nodes.push(
+        <div key={`ing-group-${items[0].index}`} className={styles.ingredientsBox}>
+          {items.map((item) => {
+            const checked = checkedIngredients.has(item.index!);
             return (
-              <div key={idx} className={styles.ingredientItem}>
+              <div
+                key={item.index}
+                className={`${styles.ingredientItem} ${checked ? styles.checked : ''}`}
+              >
                 <input
                   type="checkbox"
-                  id={`ingredient-${section.index}`}
-                  checked={checkedIngredients.has(section.index!)}
-                  onChange={() => toggleIngredient(section.index!)}
+                  id={`ingredient-${item.index}`}
+                  checked={checked}
+                  onChange={() => toggleIngredient(item.index!)}
                   className={styles.checkbox}
                 />
                 <label
-                  htmlFor={`ingredient-${section.index}`}
-                  className={checkedIngredients.has(section.index!) ? styles.checked : ''}
+                  htmlFor={`ingredient-${item.index}`}
+                  className={checked ? styles.checked : ''}
                 >
-                  {section.content}
+                  {item.content}
                 </label>
               </div>
             );
-
-          case 'step':
-            return (
-              <div key={idx} className={styles.stepItem}>
-                <input
-                  type="checkbox"
-                  id={`step-${section.index}`}
-                  checked={checkedSteps.has(section.index!)}
-                  onChange={() => toggleStep(section.index!)}
-                  className={styles.checkbox}
-                />
-                <label
-                  htmlFor={`step-${section.index}`}
-                  className={checkedSteps.has(section.index!) ? styles.checked : ''}
-                >
-                  <span className={styles.stepNumber}>{section.index! + 1}.</span>
-                  {section.content}
-                </label>
-              </div>
-            );
-
-          case 'empty':
-            return <br key={idx} />;
-
-          case 'text':
-          default:
-            return <p key={idx} className={styles.text}>{section.content}</p>;
+          })}
+        </div>
+      );
+    } else if (s.type === 'step') {
+      const checked = checkedSteps.has(s.index!);
+      nodes.push(
+        <div
+          key={`step-${s.index}`}
+          className={`${styles.stepCard} ${checked ? styles.stepDone : ''}`}
+        >
+          <input
+            type="checkbox"
+            id={`step-${s.index}`}
+            checked={checked}
+            onChange={() => toggleStep(s.index!)}
+            className={styles.checkbox}
+          />
+          <label
+            htmlFor={`step-${s.index}`}
+            className={`${styles.stepLabel} ${checked ? styles.checked : ''}`}
+          >
+            <span className={styles.stepNumber}>{s.index! + 1}.</span>
+            {s.content}
+          </label>
+        </div>
+      );
+      i++;
+    } else {
+      switch (s.type) {
+        case 'heading': {
+          const Tag = `h${s.level}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+          nodes.push(
+            <Tag key={i} className={styles[`h${s.level}` as keyof typeof styles]}>
+              {s.content}
+            </Tag>
+          );
+          break;
         }
-      })}
-    </div>
-  );
+        case 'text':
+          nodes.push(<p key={i} className={styles.text}>{s.content}</p>);
+          break;
+        case 'empty':
+          nodes.push(<br key={i} />);
+          break;
+        default:
+          nodes.push(<p key={i} className={styles.text}>{s.content}</p>);
+      }
+      i++;
+    }
+  }
+
+  return <div className={styles.content}>{nodes}</div>;
 }
 
 function parseContent(content: string): Section[] {
@@ -182,17 +196,14 @@ function parseContent(content: string): Section[] {
   for (const line of lines) {
     const trimmed = line.trim();
 
-    // Empty line
     if (trimmed === '') {
       sections.push({ type: 'empty', content: '' });
       continue;
     }
 
-    // Headings
     if (trimmed.startsWith('# ')) {
       const content = trimmed.slice(2);
       sections.push({ type: 'heading', content, level: 2 });
-      // Check if this is ingredients or steps section
       inIngredientsSection = /ingredient/i.test(content);
       inStepsSection = /step|instruction|direction|preparation|method/i.test(content);
       if (inIngredientsSection) ingredientIndex = 0;
@@ -220,7 +231,6 @@ function parseContent(content: string): Section[] {
       continue;
     }
 
-    // List items (could be ingredients or steps)
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.slice(2);
       if (inIngredientsSection) {
@@ -233,7 +243,6 @@ function parseContent(content: string): Section[] {
       continue;
     }
 
-    // Numbered list (steps)
     const numberedMatch = trimmed.match(/^\d+\.\s+(.+)/);
     if (numberedMatch) {
       const content = numberedMatch[1];
@@ -242,7 +251,6 @@ function parseContent(content: string): Section[] {
       continue;
     }
 
-    // Regular text
     sections.push({ type: 'text', content: trimmed });
   }
 

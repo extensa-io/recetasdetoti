@@ -15,6 +15,13 @@ interface RecipePageClientProps {
 
 const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
 
+const DIVIDER_ICONS: Record<string, string> = {
+  italian: '🍝', french: '🥐', portuguese: '🫘', spanish: '🥘',
+  mexican: '🌮', indian: '🍛', asian: '🥢', american: '🍔',
+  greek: '🫒', irish: '🥔', german: '🥨', latin: '🫕',
+  'middle eastern': '🧆',
+};
+
 export function RecipePageClient({ recipe }: RecipePageClientProps) {
   const [hasProgress, setHasProgress] = useState(false);
   const [resetTrigger, setResetTrigger] = useState(0);
@@ -71,6 +78,16 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
     );
   }
 
+  const dividerIcon =
+    (recipe.cuisine && DIVIDER_ICONS[recipe.cuisine.toLowerCase()]) || '🍴';
+
+  const metaParts = [
+    recipe.cuisine,
+    recipe.servings && `Serves ${recipe.servings}`,
+    recipe.prepTime && `Prep ${recipe.prepTime}`,
+    recipe.cookTime && `Cook ${recipe.cookTime}`,
+  ].filter(Boolean) as string[];
+
   return (
     <>
       <header className={styles.header}>
@@ -80,9 +97,6 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
               <span className={`${styles.badge} ${styles[recipe.difficulty]}`}>
                 {recipe.difficulty}
               </span>
-            )}
-            {recipe.cuisine && (
-              <span className={styles.cuisine}>{recipe.cuisine}</span>
             )}
           </div>
           <div className={styles.metaRight}>
@@ -102,8 +116,17 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
         </div>
       </header>
 
+      <h1 className={styles.title}>{recipe.title}</h1>
+
+      <div className={styles.divider}>
+        <span className={styles.dividerIcon}>{dividerIcon}</span>
+      </div>
+
+      {metaParts.length > 0 && (
+        <p className={styles.recipeMeta}>{metaParts.join(' · ')}</p>
+      )}
+
       <div className={styles.content}>
-        <h1 className={styles.title}>{recipe.title}</h1>
         <RecipeContent
           slug={recipe.slug}
           content={recipe.content}
