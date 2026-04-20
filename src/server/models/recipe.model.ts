@@ -77,22 +77,39 @@ export async function searchRecipesFullText(
   const collection = await getRecipeCollection();
   const { limit = 10, skip = 0, cuisine, difficulty } = options;
 
+  // Wildcard terms for prefix/partial-word matching (e.g. "putta" → "putta*" matches "puttanesca").
+  // Applied to searchText (stored lowercase), so we lowercase the pattern to match analyzed tokens.
+  const wildcardTerms = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length > 1)
+    .map((t) => `${t}*`);
+
   const pipeline: any[] = [
     {
       $search: {
         index: 'recipe_search_index',
         compound: {
-          must: [
+          should: [
+            // Fuzzy text match — handles full words with typo tolerance
             {
               text: {
                 query,
                 path: ['title', 'content', 'searchText'],
-                fuzzy: {
-                  maxEdits: 1,
-                },
+                fuzzy: { maxEdits: 1 },
+              },
+            },
+            // Wildcard match — handles partial/prefix queries
+            {
+              wildcard: {
+                query: wildcardTerms,
+                path: 'searchText',
+                allowAnalyzedField: true,
               },
             },
           ],
+          minimumShouldMatch: 1,
           filter: [
             ...(cuisine ? [{ equals: { path: 'cuisine', value: cuisine } }] : []),
             ...(difficulty ? [{ equals: { path: 'difficulty', value: difficulty } }] : []),
@@ -146,18 +163,18 @@ export async function searchRecipesVector(
         index: 'recipe_vector_index',
         path: 'embedding.vector',
         queryVector,
-        numCandidates: limit * 10, // Consider more candidates for better results
+        numCandidates: limit * 10,
         limit,
-        filter: {
-          ...(cuisine || difficulty
-            ? {
+        ...(cuisine || difficulty
+          ? {
+              filter: {
                 $and: [
                   ...(cuisine ? [{ cuisine: { $eq: cuisine } }] : []),
                   ...(difficulty ? [{ difficulty: { $eq: difficulty } }] : []),
                 ],
-              }
-            : {}),
-        },
+              },
+            }
+          : {}),
       },
     },
     {

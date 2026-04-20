@@ -86,11 +86,6 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
           <li key={recipe._id} className={styles.listItem}>
             <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
               <span className={styles.title}>{recipe.title}</span>
-              {recipe.difficulty && (
-                <span className={`${styles.badge} ${styles[recipe.difficulty]}`}>
-                  {recipe.difficulty}
-                </span>
-              )}
               {recipe.cuisine && (
                 <span className={styles.cuisine}>{recipe.cuisine}</span>
               )}

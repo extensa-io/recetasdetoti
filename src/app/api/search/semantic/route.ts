@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     let embeddingResult;
 
     try {
-      embeddingResult = await embeddingService.generateRecipeEmbedding(query);
+      embeddingResult = await embeddingService.generateQueryEmbedding(query);
     } catch (embeddingError: any) {
       console.error('Embedding generation error:', embeddingError);
       return NextResponse.json(

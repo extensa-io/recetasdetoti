@@ -69,6 +69,7 @@ async function generateEmbeddings(text: string): Promise<number[]> {
     body: JSON.stringify({
       input: text,
       model: 'voyage-large-2',
+      input_type: 'document',
     }),
   });
 
@@ -160,10 +161,20 @@ export async function PUT(
           model: 'voyage-large-2',
           createdAt: new Date(),
         };
+        updateData.searchText = embeddingText
+          .replace(/#{1,6}\s+/g, '')
+          .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
+          .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+          .replace(/`(.*?)`/g, '$1')
+          .replace(/[-*+]\s+/g, '')
+          .replace(/\d+\.\s+/g, '')
+          .replace(/\n/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .toLowerCase();
       } catch (error) {
         console.error('Error generating embeddings:', error);
         // Continue with update even if embeddings fail
-        // Just log the error but don't block the update
       }
     }
 

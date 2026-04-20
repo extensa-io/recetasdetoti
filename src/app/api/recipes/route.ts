@@ -40,7 +40,7 @@ async function generateEmbeddings(text: string): Promise<number[]> {
   const response = await fetch('https://api.voyageai.com/v1/embeddings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${voyageApiKey}` },
-    body: JSON.stringify({ input: text, model: 'voyage-large-2' }),
+    body: JSON.stringify({ input: text, model: 'voyage-large-2', input_type: 'document' }),
   });
 
   if (!response.ok) throw new Error(`Voyage AI API error: ${await response.text()}`);
@@ -364,8 +364,20 @@ ${formattedContent}`,
     if (metadata.cuisine === 'Unknown' || metadata.cuisine === 'unknown') metadata.cuisine = null;
     if (metadata.difficulty === 'Unknown' || metadata.difficulty === 'unknown') metadata.difficulty = null;
 
-    // 7. Generate embeddings
-    const embedding = await generateEmbeddings(`${metadata.title}\n${formattedContent}`);
+    // 7. Generate embeddings + searchText
+    const embeddingText = `${metadata.title}\n${formattedContent}`;
+    const embedding = await generateEmbeddings(embeddingText);
+    const searchText = embeddingText
+      .replace(/#{1,6}\s+/g, '')
+      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
+      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+      .replace(/`(.*?)`/g, '$1')
+      .replace(/[-*+]\s+/g, '')
+      .replace(/\d+\.\s+/g, '')
+      .replace(/\n/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .toLowerCase();
 
     // 8. Slug
     const slug = createSlug(metadata.title);
@@ -386,6 +398,7 @@ ${formattedContent}`,
       servings: metadata.servings || null,
       prepTime: metadata.prepTime || null,
       cookTime: metadata.cookTime || null,
+      searchText,
       embedding: { vector: embedding, model: 'voyage-large-2', createdAt: new Date() },
       createdBy: new ObjectId((session.user as any).id),
       createdAt: new Date(),
