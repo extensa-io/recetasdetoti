@@ -24,5 +24,9 @@ yarn-error.log*
 # Next.js build output
 .next/
 
+# Test coverage
+/coverage/
+tsconfig.tsbuildinfo
+
 # Claude Code
 .claude/
