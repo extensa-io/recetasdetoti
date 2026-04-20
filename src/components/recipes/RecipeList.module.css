@@ -14,61 +14,65 @@
 }
 
 .listItem {
-  background: white;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  transition: all 0.2s ease;
+  background: #fffdf8;
+  border: 1px solid var(--rule, #d4c5a9);
+  border-radius: 4px;
+  transition: all 0.15s ease;
 }
 
 .listItem:hover {
-  border-color: #E34234;
-  box-shadow: 0 2px 8px rgba(227, 66, 52, 0.1);
-  transform: translateY(-1px);
+  border-color: var(--tomato, #c0392b);
+  background: #fff9f4;
 }
 
 .link {
   display: flex;
   align-items: center;
   gap: 1rem;
-  padding: 1rem 1.25rem;
+  padding: 0.9rem 1.25rem;
   text-decoration: none;
-  color: #3B2F2F;
+  color: var(--ink, #1a1208);
   width: 100%;
 }
 
 .title {
   flex: 1;
   font-size: 1rem;
-  font-weight: 500;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-weight: 400;
+  font-size: 1.05rem;
 }
 
 .badge {
-  padding: 0.25rem 0.75rem;
-  border-radius: 12px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  padding: 0.2rem 0.65rem;
+  border-radius: 3px;
+  font-size: 0.68rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.07em;
+  font-family: var(--font-crimson), Georgia, serif;
 }
 
 .badge.easy {
-  background-color: #568203;
+  background-color: var(--olive, #5a6b2a);
   color: white;
 }
 
 .badge.medium {
-  background-color: #F4C430;
-  color: #3B2F2F;
+  background-color: var(--gold, #b8860b);
+  color: white;
 }
 
 .badge.hard {
-  background-color: #E34234;
+  background-color: var(--tomato, #c0392b);
   color: white;
 }
 
 .cuisine {
-  color: #6b7280;
-  font-size: 0.875rem;
+  color: #7a6a52;
+  font-size: 0.85rem;
+  font-style: italic;
+  font-family: var(--font-crimson), Georgia, serif;
 }
 
 .loading,
@@ -76,15 +80,17 @@
 .empty {
   text-align: center;
   padding: 3rem 1rem;
-  color: #6b7280;
+  color: #7a6a52;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-style: italic;
 }
 
 .spinner {
   width: 40px;
   height: 40px;
   margin: 0 auto 1rem;
-  border: 3px solid #f3f4f6;
-  border-top-color: #E34234;
+  border: 3px solid var(--rule, #d4c5a9);
+  border-top-color: var(--tomato, #c0392b);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -96,13 +102,13 @@
 }
 
 .error {
-  color: #E34234;
+  color: var(--tomato, #c0392b);
 }
 
 .empty {
-  background: #f9fafb;
-  border-radius: 8px;
-  border: 2px dashed #d1d5db;
+  background: var(--cream, #faf6ef);
+  border-radius: 4px;
+  border: 2px dashed var(--rule, #d4c5a9);
 }
 
 /* Mobile Responsive */

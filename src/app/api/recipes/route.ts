@@ -2,90 +2,63 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
+import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
+import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
 import { ObjectId } from 'mongodb';
 
 // GET /api/recipes - List all recipes
 export async function GET(request: NextRequest) {
   try {
-    // Check authentication
     const session = await auth();
     if (!session) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Get recipes collection
     const recipesCollection = await getRecipeCollection();
-
-    // Fetch all recipes alphabetically, exclude embedding vector
     const recipes = await recipesCollection
       .find({})
       .project({
-        title: 1,
-        slug: 1,
-        _id: 1,
-        difficulty: 1,
-        cuisine: 1,
-        'embedding.model': 1,
-        'embedding.createdAt': 1
+        title: 1, slug: 1, _id: 1, difficulty: 1, cuisine: 1, language: 1,
+        'embedding.model': 1, 'embedding.createdAt': 1,
       })
       .sort({ title: 1 })
       .toArray();
 
-    return NextResponse.json({
-      success: true,
-      data: recipes,
-    });
+    return NextResponse.json({ success: true, data: recipes });
   } catch (error) {
     console.error('Recipe list fetch error:', error);
-    return NextResponse.json(
-      { success: false, error: 'Internal server error' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
   }
 }
 
-// Helper function to generate embeddings
+// ── helpers ────────────────────────────────────────────────────────────────────
+
 async function generateEmbeddings(text: string): Promise<number[]> {
   const voyageApiKey = process.env.VOYAGE_API_KEY;
-  if (!voyageApiKey) {
-    throw new Error('VOYAGE_API_KEY not configured');
-  }
+  if (!voyageApiKey) throw new Error('VOYAGE_API_KEY not configured');
 
   const response = await fetch('https://api.voyageai.com/v1/embeddings', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${voyageApiKey}`,
-    },
-    body: JSON.stringify({
-      input: text,
-      model: 'voyage-large-2',
-    }),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${voyageApiKey}` },
+    body: JSON.stringify({ input: text, model: 'voyage-large-2' }),
   });
 
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Voyage AI API error: ${error}`);
-  }
-
+  if (!response.ok) throw new Error(`Voyage AI API error: ${await response.text()}`);
   const data = await response.json();
   return data.data[0].embedding;
 }
 
-// Helper function to create slug from title
 function createSlug(title: string): string {
   return title
     .toLowerCase()
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // Remove accents
-    .replace(/[^a-z0-9\s-]/g, '') // Remove special chars
-    .replace(/\s+/g, '_') // Replace spaces with underscores
-    .replace(/_+/g, '_') // Remove duplicate underscores
-    .replace(/^_|_$/g, ''); // Remove leading/trailing underscores
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .replace(/\s+/g, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_|_$/g, '');
 }
+
 
 const RECIPE_TEMPLATE = `
 You are a recipe formatting assistant. Convert the provided recipe text into a well-structured markdown format.
@@ -96,20 +69,17 @@ IMPORTANT RULES:
 - Use EXACTLY the format shown below with single line spacing
 - Only format what is already present in the original text
 - Include the title as the first heading
-- Use section titles in the SAME LANGUAGE as the recipe
+- Use section titles in English (this is always the English version)
 
 ## Required Structure:
 
-1. Start with the title as "# Title" (first line of original text)
-2. Use language-appropriate section headers:
-   - English: "## Ingredients" and "## Preparation Steps" and "## Notes"
-   - Spanish: "## Ingredientes" and "## Pasos de Preparación" and "## Notas"
-   - Portuguese: "## Ingredientes" and "## Modo de Preparo" and "## Notas"
+1. Start with the title as "# Title"
+2. Use English section headers: "## Ingredients" and "## Preparation Steps" and "## Notes"
 3. List each ingredient on its own line starting with "- "
 4. Number each step clearly (1., 2., 3., etc.)
 5. If there are notes or timing info, include them in a notes section
 
-## Example Format (English):
+## Example Format:
 
 # Chicken Soup
 
@@ -127,59 +97,29 @@ IMPORTANT RULES:
 - Prep time: 15 minutes
 - Can be stored in refrigerator for up to 3 days
 
-## Example Format (Spanish):
-
-# Sopa de Pollo
-
-## Ingredientes
-- 2 tazas de harina
-- 1 cucharadita de sal
-- 3 huevos
-
-## Pasos de Preparación
-1. Precalentar el horno a 180°C.
-2. Mezclar la harina y la sal en un bol.
-3. Añadir los huevos y mezclar hasta combinar.
-
-## Notas
-- Tiempo de preparación: 15 minutos
-- Se puede guardar en el refrigerador hasta 3 días
-
-Convert the following recipe text to this format. USE THE SAME LANGUAGE AS THE RECIPE for section headers. DO NOT add any content that is not in the original:
+Convert the following recipe text to this format. Use English for ALL section headers. DO NOT add any content that is not in the original:
 `;
 
 // POST /api/recipes - Create new recipe (admin only)
 export async function POST(request: NextRequest) {
   try {
-    // 1. Check authentication
+    // 1. Auth
     const session = await auth();
     if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
-
-    // 2. Check if user is admin
     const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
     if (!isAdmin) {
-      return NextResponse.json(
-        { success: false, error: 'Admin access required' },
-        { status: 403 }
-      );
+      return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
     }
 
-    // 3. Parse request body
+    // 2. Parse body
     const body = await request.json();
     const { recipeText } = body;
 
     if (!recipeText || typeof recipeText !== 'string') {
-      return NextResponse.json(
-        { success: false, error: 'Recipe text is required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'Recipe text is required' }, { status: 400 });
     }
-
     if (recipeText.length < 50) {
       return NextResponse.json(
         { success: false, error: 'Recipe text is too short. Please provide a complete recipe.' },
@@ -187,7 +127,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 4. Extract title from first line
     const firstLine = recipeText.split('\n')[0].trim();
     if (!firstLine) {
       return NextResponse.json(
@@ -196,10 +135,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 5. Use Anthropic AI to validate title, recipe, and detect language
+    // 3. Validate + detect language
     let validationResponse;
     try {
-      // Step 1: Validate title is NOT clearly invalid, validate recipe, and detect language
       validationResponse = await anthropic.messages.create({
         model: 'claude-sonnet-4-5',
         max_tokens: 500,
@@ -210,27 +148,19 @@ export async function POST(request: NextRequest) {
 
 IMPORTANT: Default to ACCEPTING the title. Only reject if it's CLEARLY one of these:
 1. Generic placeholder words: "Recipe", "Untitled", "Dish", "Food" (exact match, case insensitive)
-2. Obviously NOT a food/dish/recipe name: "School Bus", "Test Document", "Hello World", "Random Text"
+2. Obviously NOT a food/dish/recipe name: "School Bus", "Test Document", "Hello World"
 
 If you're unsure or it could plausibly be a food name (even if unusual), set shouldRejectTitle to FALSE.
 
-Examples:
-- "Ostras Casino" -> shouldRejectTitle: false (it's a Spanish dish)
-- "Paella" -> shouldRejectTitle: false
-- "Chicken Soup" -> shouldRejectTitle: false
-- "Motherfucking School Bus" -> shouldRejectTitle: true (clearly not a food)
-- "Recipe" -> shouldRejectTitle: true (generic placeholder)
-- "Test" -> shouldRejectTitle: true (not a food name)
-
 Also determine:
 - Does the text contain a valid recipe with ingredients and preparation steps?
-- What language is the text in?
+- What language is the text in? Be specific: Italian → "it", French → "fr", Portuguese → "pt", Spanish → "es", English → "en", anything else → "other"
 
 Respond with ONLY a JSON object:
 {
   "shouldRejectTitle": true or false,
   "isRecipe": true or false,
-  "language": "en" or "es" or "pt" or "other",
+  "language": "en" or "es" or "it" or "fr" or "pt" or "other",
   "reason": "brief explanation"
 }
 
@@ -242,59 +172,83 @@ ${recipeText}`,
     } catch (error: any) {
       console.error('Anthropic API validation error:', error);
       return NextResponse.json(
-        {
-          success: false,
-          error: `AI validation failed: ${error.message || 'Invalid or missing ANTHROPIC_API_KEY'}`,
-        },
+        { success: false, error: `AI validation failed: ${error.message || 'Invalid or missing ANTHROPIC_API_KEY'}` },
         { status: 500 }
       );
     }
 
     const validationText = validationResponse.content[0].type === 'text'
-      ? validationResponse.content[0].text
-      : '';
+      ? validationResponse.content[0].text : '';
 
-    let validation: {
-      shouldRejectTitle: boolean;
-      isRecipe: boolean;
-      language: string;
-      reason: string;
-    };
+    let validation: { shouldRejectTitle: boolean; isRecipe: boolean; language: string; reason: string };
     try {
       validation = JSON.parse(validationText);
     } catch {
-      // Fallback if response is not valid JSON - default to accepting
-      validation = {
-        shouldRejectTitle: false,
-        isRecipe: validationText.toLowerCase().includes('true'),
-        language: 'en',
-        reason: 'Unable to parse validation response',
-      };
+      validation = { shouldRejectTitle: false, isRecipe: true, language: 'en', reason: 'parse fallback' };
     }
 
     if (validation.shouldRejectTitle) {
       return NextResponse.json(
-        {
-          success: false,
-          error: `"${firstLine}" is not a valid recipe name. Please provide the name of a food or dish on the first line.`
-        },
+        { success: false, error: `"${firstLine}" is not a valid recipe name. Please provide the name of a food or dish on the first line.` },
         { status: 400 }
       );
     }
-
     if (!validation.isRecipe) {
       return NextResponse.json(
-        {
-          success: false,
-          error: `This doesn't appear to be a recipe. ${validation.reason}`
-        },
+        { success: false, error: `This doesn't appear to be a recipe. ${validation.reason}` },
         { status: 400 }
       );
     }
 
-    // Step 2: Translate if not in supported language
+    const detectedLanguage = validation.language as string;
+    const isBilingualLanguage = BILINGUAL_LANGUAGES.has(detectedLanguage);
+
+    // 4. For bilingual languages (it/fr/pt): translate to English + generate bilingual data in parallel.
+    //    For en/es: use as-is.
+    //    For other: translate to English only.
     let processedRecipeText = recipeText;
-    if (validation.language !== 'en' && validation.language !== 'es' && validation.language !== 'pt') {
+    let originalContent: string | undefined;
+    let bilingualData: BilingualData | undefined;
+
+    if (isBilingualLanguage) {
+      originalContent = recipeText;
+
+      // Run translation and bilingual data generation in parallel
+      const [translationResponse, bilingualResult] = await Promise.allSettled([
+        anthropic.messages.create({
+          model: 'claude-sonnet-4-5',
+          max_tokens: 4000,
+          messages: [
+            {
+              role: 'user',
+              content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything.\n\nRecipe to translate:\n${recipeText}`,
+            },
+          ],
+        }),
+        generateBilingualData(recipeText, detectedLanguage),
+      ]);
+
+      if (translationResponse.status === 'fulfilled') {
+        processedRecipeText = translationResponse.value.content[0].type === 'text'
+          ? translationResponse.value.content[0].text
+          : recipeText;
+      } else {
+        console.error('Translation error:', translationResponse.reason);
+        return NextResponse.json(
+          { success: false, error: `Translation failed: ${translationResponse.reason?.message || 'Could not translate recipe'}` },
+          { status: 500 }
+        );
+      }
+
+      if (bilingualResult.status === 'fulfilled' && bilingualResult.value !== null) {
+        bilingualData = bilingualResult.value;
+      } else {
+        // Non-fatal: log and continue without bilingual data
+        console.error('Bilingual data generation failed:', bilingualResult.status === 'rejected' ? bilingualResult.reason : 'returned null');
+      }
+
+    } else if (detectedLanguage !== 'en' && detectedLanguage !== 'es') {
+      // Unknown language — translate to English, no bilingual view
       try {
         const translationResponse = await anthropic.messages.create({
           model: 'claude-sonnet-4-5',
@@ -302,68 +256,44 @@ ${recipeText}`,
           messages: [
             {
               role: 'user',
-              content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything.
-
-Recipe to translate:
-${recipeText}`,
+              content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything.\n\nRecipe to translate:\n${recipeText}`,
             },
           ],
         });
-
         processedRecipeText = translationResponse.content[0].type === 'text'
-          ? translationResponse.content[0].text
-          : recipeText;
+          ? translationResponse.content[0].text : recipeText;
       } catch (error: any) {
-        console.error('Anthropic API translation error:', error);
+        console.error('Translation error:', error);
         return NextResponse.json(
-          {
-            success: false,
-            error: `Translation failed: ${error.message || 'Could not translate recipe'}`,
-          },
+          { success: false, error: `Translation failed: ${error.message || 'Could not translate recipe'}` },
           { status: 500 }
         );
       }
     }
 
-    // Step 3: Convert to structured markdown format
+    // 5. Format to structured markdown (English version)
     let formattingResponse;
     try {
       formattingResponse = await anthropic.messages.create({
         model: 'claude-sonnet-4-5',
         max_tokens: 4000,
-        messages: [
-          {
-            role: 'user',
-            content: RECIPE_TEMPLATE + '\n\n' + processedRecipeText,
-          },
-        ],
+        messages: [{ role: 'user', content: RECIPE_TEMPLATE + '\n\n' + processedRecipeText }],
       });
     } catch (error: any) {
       console.error('Anthropic API formatting error:', error);
       return NextResponse.json(
-        {
-          success: false,
-          error: `AI formatting failed: ${error.message || 'Could not format recipe'}`,
-        },
+        { success: false, error: `AI formatting failed: ${error.message || 'Could not format recipe'}` },
         { status: 500 }
       );
     }
 
     const formattedContent = formattingResponse.content[0].type === 'text'
-      ? formattingResponse.content[0].text
-      : '';
-
+      ? formattingResponse.content[0].text : '';
     if (!formattedContent) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Failed to format recipe content',
-        },
-        { status: 500 }
-      );
+      return NextResponse.json({ success: false, error: 'Failed to format recipe content' }, { status: 500 });
     }
 
-    // Step 4: Extract metadata
+    // 6. Extract metadata
     let metadataResponse;
     try {
       metadataResponse = await anthropic.messages.create({
@@ -375,7 +305,6 @@ ${recipeText}`,
             content: `Extract metadata from this recipe.
 
 Respond with ONLY a JSON object:
-
 {
   "difficulty": "easy", "medium", or "hard",
   "cuisine": "cuisine type (e.g., Italian, Mexican, Spanish, Brazilian, Asian, American, etc.)",
@@ -384,12 +313,11 @@ Respond with ONLY a JSON object:
   "cookTime": "cooking time (e.g., '30 minutes')"
 }
 
-IMPORTANT Guidelines:
-- difficulty: base on complexity and number of steps (easy/medium/hard)
-- cuisine: identify the SPECIFIC cuisine type. Be specific (e.g., "Spanish", "Brazilian", not "Latin American")
-- servings, prepTime, cookTime: extract from recipe if present
+Guidelines:
+- difficulty: base on complexity and number of steps
+- cuisine: be specific (e.g., "Spanish", "Brazilian", not "Latin American")
+- Use null for any field you genuinely cannot determine
 - NEVER use "Unknown" or "unknown" as a value
-- Use null for any field you genuinely cannot determine from the recipe
 
 RECIPE TEXT:
 ${processedRecipeText}
@@ -402,102 +330,66 @@ ${formattedContent}`,
     } catch (error: any) {
       console.error('Anthropic API metadata extraction error:', error);
       return NextResponse.json(
-        {
-          success: false,
-          error: `AI metadata extraction failed: ${error.message || 'Could not extract metadata'}`,
-        },
+        { success: false, error: `AI metadata extraction failed: ${error.message || 'Could not extract metadata'}` },
         { status: 500 }
       );
     }
 
-    const metadataText = metadataResponse.content[0].type === 'text'
-      ? metadataResponse.content[0].text
-      : '';
-
+    const metadataText = metadataResponse.content[0].type === 'text' ? metadataResponse.content[0].text : '';
     let metadata: any;
     try {
       metadata = JSON.parse(metadataText);
     } catch {
-      // Fallback metadata if parsing fails - use null for unknowns
-      metadata = {
-        difficulty: null,
-        cuisine: null,
-        servings: null,
-        prepTime: null,
-        cookTime: null,
-      };
+      metadata = { difficulty: null, cuisine: null, servings: null, prepTime: null, cookTime: null };
     }
 
-    // Use title from first line
     metadata.title = firstLine;
+    if (metadata.cuisine === 'Unknown' || metadata.cuisine === 'unknown') metadata.cuisine = null;
+    if (metadata.difficulty === 'Unknown' || metadata.difficulty === 'unknown') metadata.difficulty = null;
 
-    // Clean up metadata - remove "Unknown" values, set to null instead
-    if (metadata.cuisine === 'Unknown' || metadata.cuisine === 'unknown') {
-      metadata.cuisine = null;
-    }
-    if (metadata.difficulty === 'Unknown' || metadata.difficulty === 'unknown') {
-      metadata.difficulty = null;
-    }
-    // 5. Generate embeddings
-    const embeddingText = `${metadata.title}\n${formattedContent}`;
-    const embedding = await generateEmbeddings(embeddingText);
+    // 7. Generate embeddings
+    const embedding = await generateEmbeddings(`${metadata.title}\n${formattedContent}`);
 
-    // 6. Create slug
+    // 8. Slug
     const slug = createSlug(metadata.title);
-
-    // 7. Check if slug already exists
     const recipesCollection = await getRecipeCollection();
     const existingRecipe = await recipesCollection.findOne({ slug });
+    const finalSlug = existingRecipe ? `${slug}_${Date.now()}` : slug;
 
-    let finalSlug = slug;
-    if (existingRecipe) {
-      // Add timestamp to make slug unique
-      finalSlug = `${slug}_${Date.now()}`;
-    }
-
-    // 8. Prepare recipe document
-    const recipeDoc = {
+    // 9. Build recipe document
+    const recipeDoc: Record<string, any> = {
       title: metadata.title,
       slug: finalSlug,
       content: formattedContent,
+      language: (isBilingualLanguage || detectedLanguage === 'en' || detectedLanguage === 'es')
+        ? detectedLanguage as RecipeLanguage
+        : 'en' as RecipeLanguage,
       difficulty: metadata.difficulty || null,
       cuisine: metadata.cuisine || null,
       servings: metadata.servings || null,
       prepTime: metadata.prepTime || null,
       cookTime: metadata.cookTime || null,
-      embedding: {
-        vector: embedding,
-        model: 'voyage-large-2',
-        createdAt: new Date(),
-      },
+      embedding: { vector: embedding, model: 'voyage-large-2', createdAt: new Date() },
       createdBy: new ObjectId((session.user as any).id),
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    // 9. Insert into database
-    const result = await recipesCollection.insertOne(recipeDoc);
+    if (originalContent) recipeDoc.originalContent = originalContent;
+    if (bilingualData)   recipeDoc.bilingualData   = bilingualData;
 
-    if (!result.insertedId) {
-      throw new Error('Failed to insert recipe into database');
-    }
+    // 10. Insert
+    const result = await recipesCollection.insertOne(recipeDoc as any);
+    if (!result.insertedId) throw new Error('Failed to insert recipe into database');
 
-    // 10. Return success with slug
     return NextResponse.json({
       success: true,
-      data: {
-        id: result.insertedId.toString(),
-        slug: finalSlug,
-        title: metadata.title,
-      },
+      data: { id: result.insertedId.toString(), slug: finalSlug, title: metadata.title },
     });
   } catch (error) {
     console.error('Error creating recipe:', error);
     return NextResponse.json(
-      {
-        success: false,
-        error: error instanceof Error ? error.message : 'Failed to create recipe',
-      },
+      { success: false, error: error instanceof Error ? error.message : 'Failed to create recipe' },
       { status: 500 }
     );
   }

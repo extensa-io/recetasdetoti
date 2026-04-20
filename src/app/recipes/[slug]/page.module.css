@@ -1,27 +1,28 @@
 .container {
   min-height: 100vh;
-  background: #f9fafb;
+  background: var(--cream, #faf6ef);
 }
 
 .nav {
-  background: white;
+  background: var(--cream, #faf6ef);
   padding: 1rem 2rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border-bottom: 1px solid var(--rule, #d4c5a9);
 }
 
 .backLink {
-  color: #E34234;
+  color: var(--tomato, #c0392b);
   text-decoration: none;
-  font-weight: 500;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.95rem;
   transition: color 0.2s;
 }
 
 .backLink:hover {
-  color: #c32e26;
+  color: #922b21;
 }
 
 .recipe {
-  max-width: 900px;
+  max-width: 960px;
   margin: 0 auto;
   padding: 2rem;
 }
@@ -33,9 +34,10 @@
 .title {
   font-size: 2.5rem;
   font-weight: 700;
-  color: #3B2F2F;
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--ink, #1a1208);
   margin-bottom: 1rem;
-  line-height: 1.2;
+  line-height: 1.15;
 }
 
 .meta {
@@ -90,15 +92,16 @@
 }
 
 .content {
-  background: white;
-  border-radius: 12px;
+  background: #fffdf8;
+  border-radius: 6px;
   padding: 2rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--rule, #d4c5a9);
 }
 
 .markdown {
   line-height: 1.75;
-  color: #374151;
+  font-family: var(--font-crimson), Georgia, serif;
+  color: var(--ink, #1a1208);
 }
 
 .h2 {
@@ -137,7 +140,7 @@
 .footer {
   margin-top: 2rem;
   padding-top: 1rem;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--rule, #d4c5a9);
 }
 
 .embeddingInfo {
@@ -155,11 +158,13 @@
 
 .error h1 {
   font-size: 2rem;
-  color: #E34234;
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--tomato, #c0392b);
   margin-bottom: 1rem;
 }
 
 .error p {
-  color: #6b7280;
+  color: #7a6a52;
   margin-bottom: 2rem;
+  font-family: var(--font-crimson), Georgia, serif;
 }

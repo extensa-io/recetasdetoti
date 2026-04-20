@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { RecipeContent } from './RecipeContent';
+import { BilingualRecipeContent } from './BilingualRecipeContent';
 import { ResetProgressButton } from './ResetProgressButton';
 import { RecipeMenu } from './RecipeMenu';
 import { CookingHistory } from './CookingHistory';
@@ -11,6 +12,8 @@ import styles from './RecipePageClient.module.css';
 interface RecipePageClientProps {
   recipe: IRecipe;
 }
+
+const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
 
 export function RecipePageClient({ recipe }: RecipePageClientProps) {
   const [hasProgress, setHasProgress] = useState(false);
@@ -24,6 +27,47 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
     setResetTrigger((prev) => prev + 1);
     setHasProgress(false);
   }, []);
+
+  const isBilingual = recipe.language && BILINGUAL_LANGS.has(recipe.language) && recipe.bilingualData;
+
+  if (isBilingual) {
+    return (
+      <>
+        <header className={styles.header}>
+          <div className={styles.meta}>
+            <div className={styles.metaLeft}>
+              {recipe.difficulty && (
+                <span className={`${styles.badge} ${styles[recipe.difficulty]}`}>
+                  {recipe.difficulty}
+                </span>
+              )}
+            </div>
+            <div className={styles.metaRight}>
+              <RecipeMenu
+                recipeSlug={recipe.slug}
+                recipeTitle={recipe.title}
+                recipeDescription={undefined}
+              />
+            </div>
+          </div>
+        </header>
+
+        <div className={styles.bilingualContent}>
+          <BilingualRecipeContent
+            title={recipe.title}
+            language={recipe.language!}
+            bilingualData={recipe.bilingualData!}
+            cuisine={recipe.cuisine ?? undefined}
+            servings={recipe.servings}
+            prepTime={recipe.prepTime}
+            cookTime={recipe.cookTime}
+          />
+        </div>
+
+        <CookingHistory recipeSlug={recipe.slug} />
+      </>
+    );
+  }
 
   return (
     <>

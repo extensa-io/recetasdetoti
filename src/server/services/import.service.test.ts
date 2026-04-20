@@ -40,6 +40,12 @@ vi.mock('@/lib/slug', () => ({
   ),
 }));
 
+vi.mock('@/lib/bilingual', () => ({
+  BILINGUAL_LANGUAGES: new Set(['it', 'fr', 'pt']),
+  generateBilingualData: vi.fn().mockResolvedValue(null),
+  detectLanguageFromContent: vi.fn().mockReturnValue('en'),
+}));
+
 import { ImportService } from './import.service';
 
 // ── helpers ────────────────────────────────────────────────────────────────────

@@ -2,6 +2,8 @@ import { RecipeService } from './recipe.service';
 import { EmbeddingService } from './embedding.service';
 import { IRecipe } from '@/server/models/recipe.model';
 import { generateSlug } from '@/lib/slug';
+import { BILINGUAL_LANGUAGES, generateBilingualData, detectLanguageFromContent } from '@/lib/bilingual';
+import type { RecipeLanguage } from '@/server/models/recipe.model';
 
 export interface MarkdownRecipe {
   title: string;
@@ -19,9 +21,8 @@ export class ImportService {
   }
 
   /**
-   * Import recipes from an array of markdown data
-   * @param recipes - Array of recipe markdown data with title and content
-   * @returns Import results with counts and errors
+   * Import recipes from an array of markdown data.
+   * For Italian, French, and Portuguese recipes, generates bilingual data automatically.
    */
   async importMarkdownRecipes(recipes: MarkdownRecipe[]): Promise<{
     imported: number;
@@ -48,39 +49,54 @@ export class ImportService {
           continue;
         }
 
+        // Detect language
+        const language = detectLanguageFromContent(title, content);
+        const isBilingual = BILINGUAL_LANGUAGES.has(language);
+
         // Parse metadata from content
         const metadata = this.parseRecipeMetadata(content, title);
 
-        // Generate embeddings for recipe content
+        // Generate embeddings
         console.log(`Generating embeddings for: ${title}`);
         let embedding: IRecipe['embedding'] | undefined;
         let searchText: string | undefined;
 
         try {
           const embeddingResult = await this.embeddingService.generateRecipeEmbedding(content);
-
-          // Create embedding subdocument with metadata
           embedding = {
             vector: embeddingResult.embedding,
             model: this.embeddingService.getModel(),
             createdAt: new Date()
           };
-
-          // Create search text by combining title and content
           searchText = this.generateSearchText(title, content);
-
           console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens) using ${embedding.model}`);
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
           console.warn(`⚠️ Failed to generate embeddings for ${title}:`, errorMsg);
         }
 
-        // Create recipe
+        // Generate bilingual data for it/fr/pt recipes
+        let bilingualData: IRecipe['bilingualData'] | undefined;
+        if (isBilingual) {
+          console.log(`Generating bilingual data for ${language} recipe: ${title}`);
+          const result = await generateBilingualData(content, language);
+          if (result) {
+            bilingualData = result;
+            console.log(`✓ Bilingual data generated for: ${title}`);
+          } else {
+            console.warn(`⚠️ Could not generate bilingual data for: ${title}`);
+          }
+        }
+
+        // Build recipe document
         const now = new Date();
         const recipeData: Partial<IRecipe> = {
           title,
           slug: generateSlug(title),
           content,
+          language: language as RecipeLanguage,
+          ...(isBilingual && { originalContent: content }),
+          ...(bilingualData  && { bilingualData }),
           embedding,
           searchText,
           ...metadata,
@@ -106,15 +122,14 @@ export class ImportService {
   }
 
   private generateSearchText(title: string, content: string): string {
-    // Extract text from markdown content (remove markdown syntax)
     const cleanContent = content
-      .replace(/#{1,6}\s+/g, '') // Remove headers
-      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1') // Remove bold/italic
-      .replace(/\[(.*?)\]\(.*?\)/g, '$1') // Remove links
-      .replace(/`(.*?)`/g, '$1') // Remove code blocks
-      .replace(/[-*+]\s+/g, '') // Remove list markers
-      .replace(/\d+\.\s+/g, '') // Remove numbered list markers
-      .replace(/\n/g, ' ') // Replace newlines with spaces
+      .replace(/#{1,6}\s+/g, '')
+      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
+      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
+      .replace(/`(.*?)`/g, '$1')
+      .replace(/[-*+]\s+/g, '')
+      .replace(/\d+\.\s+/g, '')
+      .replace(/\n/g, ' ')
       .trim();
 
     return `${title} ${cleanContent}`.toLowerCase();
@@ -123,7 +138,6 @@ export class ImportService {
   private parseRecipeMetadata(content: string, title: string): Partial<IRecipe> {
     const metadata: Partial<IRecipe> = {};
 
-    // Extract cuisine from title or content
     const cuisinePatterns = {
       'italian': /italian|pasta|pizza|risotto|gnocchi|carbonara|bolognese|marinara/i,
       'mexican': /mexican|carnitas|tacos|chile|enchiladas|quesadillas|salsa|chimichurri/i,
@@ -147,7 +161,6 @@ export class ImportService {
       }
     }
 
-    // Extract difficulty based on complexity indicators
     const complexityIndicators = {
       easy: /easy|simple|quick|5.minute|10.minute|beginner/i,
       hard: /advanced|complex|difficult|chef|professional|24.hour|overnight|ferment/i,
@@ -161,7 +174,6 @@ export class ImportService {
       }
     }
 
-    // Extract category from content
     if (/cake|cookie|pie|dessert|sweet|chocolate|vanilla/i.test(titleAndContent)) {
       metadata.category = ['dessert'];
     } else if (/appetizer|starter|tapas|dip/i.test(titleAndContent)) {
@@ -187,11 +199,6 @@ export class ImportService {
       recipeService.getStatsByDifficulty()
     ]);
 
-    return {
-      total,
-      imported,
-      byCuisine,
-      byDifficulty
-    };
+    return { total, imported, byCuisine, byDifficulty };
   }
 }

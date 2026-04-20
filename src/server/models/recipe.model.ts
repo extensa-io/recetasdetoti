@@ -7,11 +7,38 @@ export interface RecipeEmbedding {
   createdAt: Date;
 }
 
+export interface VocabEntry {
+  word: string;
+  translation: string;
+}
+
+export interface BilingualIngredient {
+  original: string;
+  english: string;
+}
+
+export interface BilingualStep {
+  original: string;
+  english: string;
+  vocab: VocabEntry[];
+}
+
+export interface BilingualData {
+  ingredients: BilingualIngredient[];
+  steps: BilingualStep[];
+  vocabLegend: VocabEntry[];
+}
+
+export type RecipeLanguage = 'en' | 'es' | 'it' | 'fr' | 'pt';
+
 export interface IRecipe {
   _id?: ObjectId;
   title: string;
   slug: string;
   content: string;
+  language?: RecipeLanguage;
+  originalContent?: string;
+  bilingualData?: BilingualData;
   difficulty?: 'easy' | 'medium' | 'hard';
   cuisine?: string;
   category?: string[];

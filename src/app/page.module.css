@@ -8,8 +8,8 @@
 
 /* Navigation Bar */
 .nav {
-  background-color: white;
-  box-shadow: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  background-color: var(--cream, #faf6ef);
+  border-bottom: 1px solid var(--rule, #d4c5a9);
   padding: 1rem 1.5rem;
 }
 
@@ -25,7 +25,8 @@
   font-size: 1.5rem;
   line-height: 2rem;
   font-weight: 700;
-  color: var(--primary-500);
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--tomato, #c0392b);
 }
 
 /* Hero Section */
@@ -36,7 +37,8 @@
   align-items: center;
   justify-content: center;
   padding: 6rem;
-  background: linear-gradient(to bottom right, var(--primary-50), var(--secondary-50), var(--accent-50));
+  background: var(--cream, #faf6ef);
+  border-bottom: 1px solid var(--rule, #d4c5a9);
 }
 
 .heroContent {
@@ -47,15 +49,18 @@
   font-size: 3.75rem;
   line-height: 1;
   font-weight: 700;
-  color: var(--primary-500);
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--tomato, #c0392b);
   margin-bottom: 1rem;
 }
 
 .heroSubtitle {
   font-size: 1.25rem;
   line-height: 1.75rem;
-  color: var(--chocolate-700);
+  font-family: var(--font-crimson), Georgia, serif;
+  color: #5a4a36;
   margin-bottom: 2rem;
+  font-style: italic;
 }
 
 /* Features Section */
@@ -67,34 +72,37 @@
 }
 
 .featureCard {
-  background-color: white;
-  border-radius: 0.5rem;
-  box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  background-color: #fffdf8;
+  border: 1px solid var(--rule, #d4c5a9);
+  border-radius: 4px;
   padding: 1.5rem;
   max-width: 20rem;
 }
 
 .featureTitle {
-  font-size: 1.5rem;
-  line-height: 2rem;
-  font-weight: 600;
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 700;
+  font-family: var(--font-playfair), Georgia, serif;
   margin-bottom: 0.5rem;
 }
 
 .featureTitlePrimary {
-  color: var(--primary-600);
+  color: var(--tomato, #c0392b);
 }
 
 .featureTitleSecondary {
-  color: var(--secondary-600);
+  color: var(--gold, #b8860b);
 }
 
 .featureTitleAccent {
-  color: var(--accent-600);
+  color: var(--olive, #5a6b2a);
 }
 
 .featureDescription {
-  color: var(--chocolate-600);
+  color: #5a4a36;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
 }
 
 /* Call to Action */
@@ -112,7 +120,7 @@
 /* Recipes View (Authenticated) */
 .recipesView {
   flex: 1;
-  background: #f9fafb;
+  background: var(--cream, #faf6ef);
   padding: 2rem 1.5rem;
 }
 
@@ -124,7 +132,8 @@
 .recipesTitle {
   font-size: 2rem;
   font-weight: 700;
-  color: var(--chocolate-900);
+  font-family: var(--font-playfair), Georgia, serif;
+  color: var(--ink, #1a1208);
   margin-bottom: 1.5rem;
   text-align: center;
 }

@@ -63,7 +63,9 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', 'sans-serif'],
+        sans:    ['var(--font-crimson)', 'Georgia', 'serif'],
+        serif:   ['var(--font-crimson)', 'Georgia', 'serif'],
+        display: ['var(--font-playfair)', 'Georgia', 'serif'],
       },
     },
   },

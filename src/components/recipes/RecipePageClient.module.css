@@ -25,33 +25,35 @@
 }
 
 .badge {
-  padding: 0.375rem 1rem;
-  border-radius: 16px;
-  font-size: 0.875rem;
-  font-weight: 600;
+  padding: 0.3rem 0.9rem;
+  border-radius: 3px;
+  font-size: 0.72rem;
+  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.08em;
+  font-family: var(--font-crimson), Georgia, serif;
 }
 
 .badge.easy {
-  background-color: #568203;
+  background-color: var(--olive, #5a6b2a);
   color: white;
 }
 
 .badge.medium {
-  background-color: #F4C430;
-  color: #3B2F2F;
+  background-color: var(--gold, #b8860b);
+  color: white;
 }
 
 .badge.hard {
-  background-color: #E34234;
+  background-color: var(--tomato, #c0392b);
   color: white;
 }
 
 .cuisine {
-  color: #6b7280;
-  font-size: 1rem;
-  font-weight: 500;
+  color: #7a6a52;
+  font-size: 0.9rem;
+  font-style: italic;
+  font-family: var(--font-crimson), Georgia, serif;
 }
 
 .tags {
@@ -69,10 +71,14 @@
 }
 
 .content {
-  background: white;
-  border-radius: 12px;
+  background: #fffdf8;
+  border-radius: 6px;
   padding: 2rem;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  border: 1px solid var(--rule, #d4c5a9);
+}
+
+.bilingualContent {
+  /* No card wrapper — BilingualRecipeContent owns its own styling */
 }
 
 /* Mobile Responsive */

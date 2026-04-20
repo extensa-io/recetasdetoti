@@ -4,20 +4,30 @@
 
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
+    /* Design tokens — warm editorial palette */
+    --cream:  #faf6ef;
+    --ink:    #1a1208;
+    --tomato: #c0392b;
+    --olive:  #5a6b2a;
+    --gold:   #b8860b;
+    --rule:   #d4c5a9;
+    --it-bg:  #f5ede0;
+    --en-bg:  #eef3e6;
   }
 
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --background: 0 0% 3.9%;
-      --foreground: 0 0% 98%;
-    }
+  html {
+    background: var(--cream);
   }
-}
 
-@layer base {
   body {
-    @apply bg-white text-chocolate-800;
+    background: var(--cream);
+    color: var(--ink);
+    font-family: var(--font-crimson), Georgia, 'Times New Roman', serif;
+    font-size: 1.05rem;
+    line-height: 1.7;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-playfair), Georgia, serif;
   }
 }

@@ -1,0 +1,280 @@
+/* ── Page container ─────────────────────────────────────────────────────────── */
+.page {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 2rem 1.5rem 4rem;
+  background: var(--cream);
+  color: var(--ink);
+}
+
+/* ── Title ───────────────────────────────────────────────────────────────────── */
+.title {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: clamp(1.75rem, 4vw, 2.75rem);
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink);
+  margin: 0 0 0.5rem;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+/* ── Divider ─────────────────────────────────────────────────────────────────── */
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--rule);
+}
+
+.dividerIcon {
+  font-size: 1.4rem;
+}
+
+/* ── Meta line ───────────────────────────────────────────────────────────────── */
+.meta {
+  text-align: center;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.95rem;
+  color: #7a6a52;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin: 0 0 2rem;
+}
+
+/* ── Section labels ──────────────────────────────────────────────────────────── */
+.sectionLabel {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold);
+  margin: 2rem 0 1rem;
+}
+
+/* ── Ingredients grid ────────────────────────────────────────────────────────── */
+.ingredientsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 2.5rem;
+}
+
+.ingCol {
+  padding: 0;
+}
+
+.ingColOrig {
+  background: var(--it-bg, #f5ede0);
+  border-right: 1px solid var(--rule);
+}
+
+.ingColEn {
+  background: var(--en-bg, #eef3e6);
+}
+
+.colHeader {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7a6a52;
+  padding: 0.6rem 1rem;
+  margin: 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.ingList {
+  list-style: none;
+  margin: 0;
+  padding: 0.5rem 0;
+}
+
+.ingItem {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
+  padding: 0.35rem 1rem;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+  border-bottom: 1px solid transparent;
+  user-select: none;
+  line-height: 1.4;
+}
+
+.ingItem:hover {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.ingItem:last-child {
+  border-bottom: none;
+}
+
+.ingItem.checked {
+  opacity: 0.4;
+  text-decoration: line-through;
+  text-decoration-color: var(--tomato);
+}
+
+/* ── Steps container ─────────────────────────────────────────────────────────── */
+.stepsContainer {
+  margin-bottom: 2.5rem;
+}
+
+.stepPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+  margin-bottom: 0.75rem;
+  animation: fadeIn 0.3s ease both;
+  transition: opacity 0.2s;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.stepDone {
+  opacity: 0.45;
+}
+
+.stepCell {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.55;
+  align-items: flex-start;
+}
+
+.stepCellOrig {
+  background: var(--it-bg, #f5ede0);
+  border-right: 1px solid var(--rule);
+  font-style: italic;
+}
+
+.stepCellEn {
+  background: var(--en-bg, #eef3e6);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.stepCellEn:hover {
+  background: #e2ead8;
+}
+
+.stepNum {
+  flex-shrink: 0;
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--tomato);
+  min-width: 1.2rem;
+  padding-top: 0.15em;
+  line-height: 1.55;
+}
+
+/* ── Vocab tooltip spans ─────────────────────────────────────────────────────── */
+.vocab {
+  border-bottom: 1.5px dashed var(--gold);
+  cursor: help;
+  transition: background 0.15s;
+  border-radius: 2px;
+}
+
+.vocab:hover,
+.vocab:focus {
+  background: rgba(184, 134, 11, 0.12);
+  outline: none;
+}
+
+/* ── Vocabulary legend ───────────────────────────────────────────────────────── */
+.legend {
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: #fdf8f0;
+  padding: 1.25rem 1.5rem;
+}
+
+.legendTitle {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--gold);
+  margin: 0 0 1rem;
+  letter-spacing: 0.03em;
+}
+
+.vocabGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 0.5rem 1.5rem;
+}
+
+.vocabEntry {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.95rem;
+  line-height: 1.4;
+  display: flex;
+  align-items: baseline;
+  gap: 0.2rem;
+  flex-wrap: wrap;
+}
+
+.vocabOrig {
+  font-style: italic;
+  color: var(--tomato);
+  font-weight: 400;
+}
+
+.vocabArrow {
+  color: var(--rule);
+  flex-shrink: 0;
+}
+
+.vocabEn {
+  color: var(--olive);
+}
+
+/* ── Responsive ──────────────────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .ingredientsGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .ingColOrig {
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .stepPair {
+    grid-template-columns: 1fr;
+  }
+
+  .stepCellOrig {
+    border-right: none;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .vocabGrid {
+    grid-template-columns: 1fr;
+  }
+}
