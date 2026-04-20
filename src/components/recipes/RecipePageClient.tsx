@@ -103,6 +103,7 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
       </header>
 
       <div className={styles.content}>
+        <h1 className={styles.title}>{recipe.title}</h1>
         <RecipeContent
           slug={recipe.slug}
           content={recipe.content}

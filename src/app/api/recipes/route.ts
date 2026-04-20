@@ -48,6 +48,16 @@ async function generateEmbeddings(text: string): Promise<number[]> {
   return data.data[0].embedding;
 }
 
+const SMALL_WORDS = new Set(['a','an','the','and','but','or','for','nor','on','at','to','by','in','of','up','as','is','it','its']);
+
+function toTitleCase(str: string): string {
+  return str
+    .toLowerCase()
+    .split(' ')
+    .map((word, i) => (i === 0 || !SMALL_WORDS.has(word)) ? word.charAt(0).toUpperCase() + word.slice(1) : word)
+    .join(' ');
+}
+
 function createSlug(title: string): string {
   return title
     .toLowerCase()
@@ -127,7 +137,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const firstLine = recipeText.split('\n')[0].trim();
+    const rawFirstLine = recipeText.split('\n')[0].trim();
+    const firstLine = toTitleCase(rawFirstLine);
     if (!firstLine) {
       return NextResponse.json(
         { success: false, error: 'Recipe must have a title on the first line.' },
@@ -291,11 +302,13 @@ ${recipeText}`,
       );
     }
 
-    const formattedContent = formattingResponse.content[0].type === 'text'
+    const rawFormatted = formattingResponse.content[0].type === 'text'
       ? formattingResponse.content[0].text : '';
-    if (!formattedContent) {
+    if (!rawFormatted) {
       return NextResponse.json({ success: false, error: 'Failed to format recipe content' }, { status: 500 });
     }
+    // Strip leading # Title line — title is stored in the title field, not in content
+    const formattedContent = rawFormatted.replace(/^#\s+[^\n]+\n(\n)?/, '').trim();
 
     // 6. Extract metadata
     let metadataResponse;

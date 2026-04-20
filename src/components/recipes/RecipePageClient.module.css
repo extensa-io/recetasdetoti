@@ -70,6 +70,15 @@
   font-size: 0.875rem;
 }
 
+.title {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 2.2rem;
+  font-weight: 700;
+  color: var(--ink, #3B2F2F);
+  margin: 0 0 1.5rem 0;
+  line-height: 1.2;
+}
+
 .content {
   background: #fffdf8;
   border-radius: 6px;
