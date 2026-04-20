@@ -214,7 +214,7 @@
 /* ── Vocab tooltip spans ─────────────────────────────────────────────────────── */
 .vocab {
   border-bottom: 1.5px dashed var(--gold);
-  cursor: help;
+  cursor: default;
   transition: background 0.15s;
   border-radius: 2px;
 }
