@@ -167,7 +167,7 @@ export function BilingualRecipeContent({
           >
             <div className={`${styles.stepCell} ${styles.stepCellOrig}`}>
               <span className={styles.stepNum}>{i + 1}</span>
-              <StepWithVocab text={step.original} vocab={step.vocab} />
+              <span><StepWithVocab text={step.original} vocab={step.vocab} /></span>
             </div>
             <div
               className={`${styles.stepCell} ${styles.stepCellEn}`}
