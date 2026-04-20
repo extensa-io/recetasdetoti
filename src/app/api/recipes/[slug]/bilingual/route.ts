@@ -34,8 +34,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Prefer originalContent (the native-language text); fall back to content
     const sourceText = recipe.originalContent ?? recipe.content;
 
-    // Use stored language; fall back to heuristic detection if unset
-    const language = recipe.language ?? detectLanguageFromContent(recipe.title, sourceText);
+    // Only trust stored language if it's already a known bilingual language (it/fr/pt).
+    // If stored as 'en' or 'es', it may have been misdetected — re-derive from content.
+    const storedLanguage = recipe.language;
+    const language = (storedLanguage && BILINGUAL_LANGUAGES.has(storedLanguage))
+      ? storedLanguage
+      : detectLanguageFromContent(recipe.title, sourceText);
 
     if (!BILINGUAL_LANGUAGES.has(language)) {
       return NextResponse.json(
