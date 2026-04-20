@@ -16,28 +16,22 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
   const [query, setQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [searchPreferences, setSearchPreferences] = useState({
-    searchType: 'fulltext' as 'fulltext' | 'semantic',
-    autoSelectTopResult: false,
-  });
+  const [autoSelectTopResult, setAutoSelectTopResult] = useState(false);
 
-  // Load search preferences
   useEffect(() => {
     async function loadPreferences() {
       try {
         const response = await fetch('/api/user/search-preferences');
         const data = await response.json();
-
         if (data.success && data.data) {
-          setSearchPreferences(data.data);
+          setAutoSelectTopResult(data.data.autoSelectTopResult ?? false);
         }
       } catch (error) {
         console.error('Failed to load search preferences:', error);
       }
     }
-
     loadPreferences();
-  }, [showSettings]); // Reload when settings modal closes
+  }, [showSettings]);
 
   const handleClear = () => {
     setQuery('');
@@ -52,31 +46,22 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
     setIsSearching(true);
 
     try {
-      const endpoint =
-        searchPreferences.searchType === 'semantic'
-          ? '/api/search/semantic'
-          : '/api/search/fulltext';
-
-      const url = `${endpoint}?q=${encodeURIComponent(query.trim())}&limit=10`;
+      const url = `/api/search?q=${encodeURIComponent(query.trim())}&limit=10`;
       const response = await fetch(url);
       const data = await response.json();
 
       if (data.success && data.data.results?.length > 0) {
         const topResult = data.data.results[0];
 
-        if (searchPreferences.autoSelectTopResult && topResult.slug) {
-          // Auto-open top result
+        if (autoSelectTopResult && topResult.slug) {
           router.push(`/recipes/${topResult.slug}`);
         } else if (onSearchResults) {
-          // Pass results to parent component
           onSearchResults(data.data.results, query.trim());
         } else {
-          // Fallback if no handler provided
           console.log('Search results:', data.data.results);
           alert(`Found ${data.data.results.length} recipes. Results display coming soon!`);
         }
       } else if (onSearchResults) {
-        // Show empty results
         onSearchResults([], query.trim());
       } else {
         alert('No recipes found. Try a different search term.');
@@ -110,7 +95,7 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
           <input
             type="text"
             className={styles.searchInput}
-            placeholder={`Search recipes (${searchPreferences.searchType === 'semantic' ? 'AI' : 'Text'} search)...`}
+            placeholder="Search recipes..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             disabled={isSearching}

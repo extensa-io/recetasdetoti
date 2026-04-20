@@ -62,91 +62,11 @@ export async function getRecipeCollection() {
 }
 
 /**
- * Atlas Search - Full-text search using Atlas Search index
- * Requires: recipe_search_index to be created on Atlas
+ * Hybrid Search - Combines vector search and full-text search using $scoreFusion.
+ * Requires: recipe_vector_index and recipe_search_index on MongoDB Atlas 8.0+
  */
-export async function searchRecipesFullText(
+export async function searchRecipesHybrid(
   query: string,
-  options: {
-    limit?: number;
-    skip?: number;
-    cuisine?: string;
-    difficulty?: string;
-  } = {}
-) {
-  const collection = await getRecipeCollection();
-  const { limit = 10, skip = 0, cuisine, difficulty } = options;
-
-  // Wildcard terms for prefix/partial-word matching (e.g. "putta" → "putta*" matches "puttanesca").
-  // Applied to searchText (stored lowercase), so we lowercase the pattern to match analyzed tokens.
-  const wildcardTerms = query
-    .trim()
-    .toLowerCase()
-    .split(/\s+/)
-    .filter((t) => t.length > 1)
-    .map((t) => `${t}*`);
-
-  const pipeline: any[] = [
-    {
-      $search: {
-        index: 'recipe_search_index',
-        compound: {
-          should: [
-            // Fuzzy text match — handles full words with typo tolerance
-            {
-              text: {
-                query,
-                path: ['title', 'content', 'searchText'],
-                fuzzy: { maxEdits: 1 },
-              },
-            },
-            // Wildcard match — handles partial/prefix queries
-            {
-              wildcard: {
-                query: wildcardTerms,
-                path: 'searchText',
-                allowAnalyzedField: true,
-              },
-            },
-          ],
-          minimumShouldMatch: 1,
-          filter: [
-            ...(cuisine ? [{ equals: { path: 'cuisine', value: cuisine } }] : []),
-            ...(difficulty ? [{ equals: { path: 'difficulty', value: difficulty } }] : []),
-          ],
-        },
-      },
-    },
-    {
-      $addFields: {
-        score: { $meta: 'searchScore' },
-      },
-    },
-    { $skip: skip },
-    { $limit: limit },
-    {
-      $project: {
-        title: 1,
-        slug: 1,
-        difficulty: 1,
-        cuisine: 1,
-        rating: 1,
-        reviewCount: 1,
-        score: 1,
-        'embedding.model': 1,
-        'embedding.createdAt': 1,
-      },
-    },
-  ];
-
-  return collection.aggregate(pipeline).toArray();
-}
-
-/**
- * Vector Search - Semantic search using Vector Search index
- * Requires: recipe_vector_index to be created on Atlas
- */
-export async function searchRecipesVector(
   queryVector: number[],
   options: {
     limit?: number;
@@ -157,31 +77,86 @@ export async function searchRecipesVector(
   const collection = await getRecipeCollection();
   const { limit = 10, cuisine, difficulty } = options;
 
+  // Over-fetch inside each sub-pipeline so fusion has enough candidates.
+  const innerLimit = Math.max(limit * 3, 30);
+
+  const wildcardTerms = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((t) => t.length > 1)
+    .map((t) => `${t}*`);
+
+  const textFilters = [
+    ...(cuisine ? [{ equals: { path: 'cuisine', value: cuisine } }] : []),
+    ...(difficulty ? [{ equals: { path: 'difficulty', value: difficulty } }] : []),
+  ];
+
+  const vectorFilter =
+    cuisine || difficulty
+      ? {
+          filter: {
+            $and: [
+              ...(cuisine ? [{ cuisine: { $eq: cuisine } }] : []),
+              ...(difficulty ? [{ difficulty: { $eq: difficulty } }] : []),
+            ],
+          },
+        }
+      : {};
+
   const pipeline: any[] = [
     {
-      $vectorSearch: {
-        index: 'recipe_vector_index',
-        path: 'embedding.vector',
-        queryVector,
-        numCandidates: limit * 10,
-        limit,
-        ...(cuisine || difficulty
-          ? {
-              filter: {
-                $and: [
-                  ...(cuisine ? [{ cuisine: { $eq: cuisine } }] : []),
-                  ...(difficulty ? [{ difficulty: { $eq: difficulty } }] : []),
-                ],
+      $scoreFusion: {
+        input: {
+          pipelines: {
+            vector: [
+              {
+                $vectorSearch: {
+                  index: 'recipe_vector_index',
+                  path: 'embedding.vector',
+                  queryVector,
+                  numCandidates: innerLimit * 10,
+                  limit: innerLimit,
+                  ...vectorFilter,
+                },
               },
-            }
-          : {}),
+            ],
+            text: [
+              {
+                $search: {
+                  index: 'recipe_search_index',
+                  compound: {
+                    should: [
+                      {
+                        text: {
+                          query,
+                          path: ['title', 'content', 'searchText'],
+                          fuzzy: { maxEdits: 1 },
+                        },
+                      },
+                      {
+                        wildcard: {
+                          query: wildcardTerms,
+                          path: 'searchText',
+                          allowAnalyzedField: true,
+                        },
+                      },
+                    ],
+                    minimumShouldMatch: 1,
+                    ...(textFilters.length > 0 ? { filter: textFilters } : {}),
+                  },
+                },
+              },
+              { $limit: innerLimit },
+            ],
+          },
+        },
+        combination: {
+          weights: { vector: 0.5, text: 0.5 },
+        },
       },
     },
-    {
-      $addFields: {
-        score: { $meta: 'vectorSearchScore' },
-      },
-    },
+    { $limit: limit },
     {
       $project: {
         title: 1,
@@ -190,7 +165,7 @@ export async function searchRecipesVector(
         cuisine: 1,
         rating: 1,
         reviewCount: 1,
-        score: 1,
+        score: { $meta: 'searchScore' },
         'embedding.model': 1,
         'embedding.createdAt': 1,
       },

@@ -9,21 +9,17 @@ interface SearchSettingsProps {
 }
 
 export function SearchSettings({ isOpen, onClose }: SearchSettingsProps) {
-  const [searchType, setSearchType] = useState<'fulltext' | 'semantic'>('fulltext');
   const [autoSelectTopResult, setAutoSelectTopResult] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
 
-  // Load preferences
   useEffect(() => {
     async function loadPreferences() {
       try {
         const response = await fetch('/api/user/search-preferences');
         const data = await response.json();
-
         if (data.success && data.data) {
-          setSearchType(data.data.searchType);
-          setAutoSelectTopResult(data.data.autoSelectTopResult);
+          setAutoSelectTopResult(data.data.autoSelectTopResult ?? false);
         }
       } catch (error) {
         console.error('Failed to load search preferences:', error);
@@ -37,23 +33,16 @@ export function SearchSettings({ isOpen, onClose }: SearchSettingsProps) {
     }
   }, [isOpen]);
 
-  // Save preferences
   const savePreferences = async () => {
     setIsSaving(true);
     try {
       const response = await fetch('/api/user/search-preferences', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          searchType,
-          autoSelectTopResult,
-        }),
+        body: JSON.stringify({ autoSelectTopResult }),
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to save preferences');
-      }
-
+      if (!response.ok) throw new Error('Failed to save preferences');
       onClose();
     } catch (error) {
       console.error('Failed to save preferences:', error);
@@ -80,45 +69,6 @@ export function SearchSettings({ isOpen, onClose }: SearchSettingsProps) {
           <div className={styles.loading}>Loading...</div>
         ) : (
           <div className={styles.content}>
-            <div className={styles.section}>
-              <h3 className={styles.sectionTitle}>Search Type</h3>
-              <div className={styles.radioGroup}>
-                <label className={styles.radioLabel}>
-                  <input
-                    type="radio"
-                    name="searchType"
-                    value="fulltext"
-                    checked={searchType === 'fulltext'}
-                    onChange={(e) => setSearchType(e.target.value as 'fulltext')}
-                    className={styles.radio}
-                  />
-                  <div className={styles.radioContent}>
-                    <span className={styles.radioTitle}>Full-Text Search</span>
-                    <span className={styles.radioDescription}>
-                      Fast keyword-based search with fuzzy matching
-                    </span>
-                  </div>
-                </label>
-
-                <label className={styles.radioLabel}>
-                  <input
-                    type="radio"
-                    name="searchType"
-                    value="semantic"
-                    checked={searchType === 'semantic'}
-                    onChange={(e) => setSearchType(e.target.value as 'semantic')}
-                    className={styles.radio}
-                  />
-                  <div className={styles.radioContent}>
-                    <span className={styles.radioTitle}>Semantic Search</span>
-                    <span className={styles.radioDescription}>
-                      AI-powered search that understands meaning and context
-                    </span>
-                  </div>
-                </label>
-              </div>
-            </div>
-
             <div className={styles.section}>
               <label className={styles.checkboxLabel}>
                 <input

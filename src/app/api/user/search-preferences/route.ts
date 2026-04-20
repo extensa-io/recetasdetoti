@@ -23,7 +23,6 @@ export async function GET(request: NextRequest) {
     }
 
     const preferences = user.searchPreferences || {
-      searchType: 'fulltext',
       autoSelectTopResult: false,
     };
 
@@ -51,15 +50,7 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { searchType, autoSelectTopResult } = body;
-
-    // Validate
-    if (searchType && !['fulltext', 'semantic'].includes(searchType)) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid search type' },
-        { status: 400 }
-      );
-    }
+    const { autoSelectTopResult } = body;
 
     const usersCollection = await getUserCollection();
     const result = await usersCollection.findOneAndUpdate(
@@ -67,7 +58,6 @@ export async function POST(request: NextRequest) {
       {
         $set: {
           searchPreferences: {
-            searchType: searchType || 'fulltext',
             autoSelectTopResult: autoSelectTopResult ?? false,
           },
           updatedAt: new Date(),

@@ -22,7 +22,6 @@ export interface IUser {
     servingSize?: number;
   };
   searchPreferences?: {
-    searchType: 'fulltext' | 'semantic';
     autoSelectTopResult: boolean;
   };
   savedRecipes?: ObjectId[];
