@@ -13,7 +13,7 @@ interface RecipeMenuProps {
   hasBilingualData?: boolean;
 }
 
-export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, recipeLanguage, hasBilingualData }: RecipeMenuProps) {
+export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, hasBilingualData }: RecipeMenuProps) {
   const router = useRouter();
   const { data: session } = useSession();
   const [isOpen, setIsOpen] = useState(false);
@@ -29,9 +29,8 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, recipeL
   // Check if user is admin
   const isAdmin = (session?.user as any)?.authorization?.isAdmin === true;
 
-  const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
-  // Show for admins when bilingual data is missing and language is either a bilingual language or unknown
-  const showBilingualOption = isAdmin && !hasBilingualData && (!recipeLanguage || BILINGUAL_LANGS.has(recipeLanguage));
+  // Show for admins whenever bilingual data is missing — the endpoint validates language
+  const showBilingualOption = isAdmin && !hasBilingualData;
 
   const handleGenerateBilingual = async () => {
     setIsOpen(false);
