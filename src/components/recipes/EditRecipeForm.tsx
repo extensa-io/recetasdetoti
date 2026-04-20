@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { CUISINES } from '@/lib/cuisines';
 import styles from './EditRecipeForm.module.css';
 
 interface RecipeData {
@@ -159,16 +160,19 @@ export function EditRecipeForm({ recipe }: EditRecipeFormProps) {
             <label htmlFor="cuisine" className={styles.label}>
               Cuisine
             </label>
-            <input
-              type="text"
+            <select
               id="cuisine"
               name="cuisine"
-              className={styles.input}
-              placeholder="e.g., Italian, Mexican, Spanish"
+              className={styles.select}
               value={formData.cuisine}
               onChange={handleChange}
               disabled={isSubmitting}
-            />
+            >
+              <option value="">Select cuisine</option>
+              {CUISINES.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
           </div>
         </div>
 
