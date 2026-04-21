@@ -10,7 +10,7 @@ yarn-error.log*
 
 .vscode/*
 
-.idea
+.idea/
 .DS_Store
 
 # Environment variables
