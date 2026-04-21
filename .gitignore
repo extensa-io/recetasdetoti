@@ -11,6 +11,7 @@ yarn-error.log*
 .vscode/*
 
 .idea
+.DS_Store
 
 # Environment variables
 .env
