@@ -2,6 +2,7 @@ import { RecipeService } from './recipe.service';
 import { EmbeddingService } from './embedding.service';
 import { IRecipe } from '@/server/models/recipe.model';
 import { generateSlug } from '@/lib/slug';
+import { buildSearchText } from '@/lib/search-text';
 import { BILINGUAL_LANGUAGES, generateBilingualData, detectLanguageFromContent } from '@/lib/bilingual';
 import type { RecipeLanguage } from '@/server/models/recipe.model';
 
@@ -68,7 +69,7 @@ export class ImportService {
             model: this.embeddingService.getModel(),
             createdAt: new Date()
           };
-          searchText = this.generateSearchText(title, content);
+          searchText = buildSearchText(title, content);
           console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens) using ${embedding.model}`);
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
@@ -133,20 +134,6 @@ export class ImportService {
     }
 
     return results;
-  }
-
-  private generateSearchText(title: string, content: string): string {
-    const cleanContent = content
-      .replace(/#{1,6}\s+/g, '')
-      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
-      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-      .replace(/`(.*?)`/g, '$1')
-      .replace(/[-*+]\s+/g, '')
-      .replace(/\d+\.\s+/g, '')
-      .replace(/\n/g, ' ')
-      .trim();
-
-    return `${title} ${cleanContent}`.toLowerCase();
   }
 
   private parseRecipeMetadata(content: string, title: string): Partial<IRecipe> {

@@ -5,6 +5,7 @@ import { getRecipeCollection } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
 import { generateSlug } from '@/lib/slug';
+import { buildSearchText } from '@/lib/search-text';
 import { ObjectId } from 'mongodb';
 
 // GET /api/recipes - List all recipes
@@ -357,17 +358,7 @@ ${formattedContent}`,
     // 7. Generate embeddings + searchText
     const embeddingText = `${metadata.title}\n${formattedContent}`;
     const embedding = await generateEmbeddings(embeddingText);
-    const searchText = embeddingText
-      .replace(/#{1,6}\s+/g, '')
-      .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
-      .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-      .replace(/`(.*?)`/g, '$1')
-      .replace(/[-*+]\s+/g, '')
-      .replace(/\d+\.\s+/g, '')
-      .replace(/\n/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .toLowerCase();
+    const searchText = buildSearchText(metadata.title, formattedContent);
 
     // 8. Build recipe document (slug assigned in insert loop below)
     const recipeDoc: Record<string, any> = {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getUserRecipeProgressCollection } from '@/server/models/user-recipe-progress.model';
+import { buildSearchText } from '@/lib/search-text';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
@@ -161,17 +162,7 @@ export async function PUT(
           model: 'voyage-large-2',
           createdAt: new Date(),
         };
-        updateData.searchText = embeddingText
-          .replace(/#{1,6}\s+/g, '')
-          .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
-          .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-          .replace(/`(.*?)`/g, '$1')
-          .replace(/[-*+]\s+/g, '')
-          .replace(/\d+\.\s+/g, '')
-          .replace(/\n/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .toLowerCase();
+        updateData.searchText = buildSearchText(updateData.title, updateData.content);
       } catch (error) {
         console.error('Error generating embeddings:', error);
         // Continue with update even if embeddings fail

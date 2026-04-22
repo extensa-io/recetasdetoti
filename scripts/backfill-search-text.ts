@@ -1,50 +1,33 @@
 #!/usr/bin/env tsx
 
-import { getDb } from '../src/lib/mongodb';
+/**
+ * Regenerates searchText for every recipe in the database.
+ *
+ * Run whenever the buildSearchText logic changes (e.g. new keyword enrichments).
+ *
+ *   tsx --env-file=.env scripts/backfill-search-text.ts
+ */
 
-function generateSearchText(title: string, content: string): string {
-  const combined = `${title}\n${content}`;
-  return combined
-    .replace(/#{1,6}\s+/g, '')
-    .replace(/\*{1,2}(.*?)\*{1,2}/g, '$1')
-    .replace(/\[(.*?)\]\(.*?\)/g, '$1')
-    .replace(/`(.*?)`/g, '$1')
-    .replace(/[-*+]\s+/g, '')
-    .replace(/\d+\.\s+/g, '')
-    .replace(/\n/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase();
-}
+import { getDb } from '../src/lib/mongodb';
+import { buildSearchText } from '../src/lib/search-text';
 
 async function backfillSearchText() {
   const db = await getDb();
   const recipes = db.collection('recipes');
 
-  const cursor = recipes.find(
-    { searchText: { $exists: false } },
-    { projection: { _id: 1, title: 1, content: 1 } }
-  );
+  const docs = await recipes
+    .find({}, { projection: { _id: 1, title: 1, content: 1 } })
+    .toArray();
 
-  const docs = await cursor.toArray();
-
-  if (docs.length === 0) {
-    console.log('All recipes already have searchText — nothing to do.');
-    process.exit(0);
-  }
-
-  console.log(`Backfilling searchText for ${docs.length} recipe(s)...`);
+  console.log(`Regenerating searchText for ${docs.length} recipe(s)...`);
 
   let updated = 0;
   let errors = 0;
 
   for (const doc of docs) {
     try {
-      const searchText = generateSearchText(doc.title ?? '', doc.content ?? '');
-      await recipes.updateOne(
-        { _id: doc._id },
-        { $set: { searchText } }
-      );
+      const searchText = buildSearchText(doc.title ?? '', doc.content ?? '');
+      await recipes.updateOne({ _id: doc._id }, { $set: { searchText } });
       console.log(`  ✓ ${doc.title}`);
       updated++;
     } catch (err) {
