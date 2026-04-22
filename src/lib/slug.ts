@@ -20,20 +20,3 @@ export function generateSlug(text: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
-/**
- * Generates a unique slug by appending a number if needed
- * @param baseSlug The base slug to use
- * @param existingSlugs Array of existing slugs to check against
- * @returns A unique slug
- */
-export function generateUniqueSlug(baseSlug: string, existingSlugs: string[]): string {
-  let slug = baseSlug;
-  let counter = 1;
-
-  while (existingSlugs.includes(slug)) {
-    slug = `${baseSlug}_${counter}`;
-    counter++;
-  }
-
-  return slug;
-}
