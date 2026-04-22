@@ -8,13 +8,6 @@ export const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
 });
 
-export async function generateEmbedding(text: string): Promise<number[]> {
-  // Note: Anthropic doesn't provide embeddings directly
-  // You might need to use a different service for embeddings
-  // or implement a simple text similarity approach
-  throw new Error('Embedding service not implemented');
-}
-
 export async function generateRecipeResponse(prompt: string, context?: string): Promise<string> {
   const systemMessage = `You are a helpful cooking assistant for "Las Recetas de Toti". 
   You have extensive knowledge about recipes, cooking techniques, and ingredients.
