@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { UserRepository } from './user.repository';
+import { UserRepository } from '@/server/repositories/user.repository';
 
 function makeCollection() {
   const toArray = vi.fn().mockResolvedValue([]);

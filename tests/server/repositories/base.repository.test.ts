@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ObjectId, Collection } from 'mongodb';
-import { BaseRepository } from './base.repository';
+import { BaseRepository } from '@/server/repositories/base.repository';
 
 // Concrete implementation for testing
 interface TestDoc {

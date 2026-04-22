@@ -34,7 +34,7 @@ vi.mock('@/server/repositories/recipe.repository', () => ({
   }),
 }));
 
-vi.mock('./embedding.service', () => ({
+vi.mock('@/server/services/embedding.service', () => ({
   EmbeddingService: vi.fn(function () {
     return { generateQueryEmbedding: mockGenerateQueryEmbedding };
   }),
@@ -50,7 +50,7 @@ vi.mock('@/server/models/recipe.model', () => ({
   }),
 }));
 
-import { RecipeService } from './recipe.service';
+import { RecipeService } from '@/server/services/recipe.service';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getSession, getCurrentUser, requireAuth } from './auth';
+import { getSession, getCurrentUser, requireAuth } from '@/lib/auth';
 
 // Mock the auth module
 vi.mock('@/auth', () => ({

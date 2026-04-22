@@ -17,9 +17,9 @@ import { searchRecipesHybrid } from '@/server/models/recipe.model';
 const fakeVector = [0.1, 0.2, 0.3];
 
 const getPipeline = () => mockAggregate.mock.calls[0][0] as any[];
-const getScoreFusion = () => getPipeline()[0].$scoreFusion;
-const getTextSearch = () => getScoreFusion().input.pipelines.text[0].$search;
-const getVectorSearch = () => getScoreFusion().input.pipelines.vector[0].$vectorSearch;
+const getRankFusion = () => getPipeline()[0].$rankFusion;
+const getTextSearch = () => getRankFusion().input.pipelines.text[0].$search;
+const getVectorSearch = () => getRankFusion().input.pipelines.vector[0].$vectorSearch;
 
 // ── tests ──────────────────────────────────────────────────────────────────────
 
@@ -37,14 +37,14 @@ describe('searchRecipesHybrid', () => {
     expect(Array.isArray(getPipeline())).toBe(true);
   });
 
-  it('uses $scoreFusion as the first stage', async () => {
+  it('uses $rankFusion as the first stage', async () => {
     await searchRecipesHybrid('pasta', fakeVector);
-    expect(getPipeline()[0]).toHaveProperty('$scoreFusion');
+    expect(getPipeline()[0]).toHaveProperty('$rankFusion');
   });
 
   it('uses 50/50 weights for vector and text', async () => {
     await searchRecipesHybrid('pasta', fakeVector);
-    expect(getScoreFusion().combination.weights).toEqual({ vector: 0.5, text: 0.5 });
+    expect(getRankFusion().combination.weights).toEqual({ vector: 0.5, text: 0.5 });
   });
 
   it('projects only the required fields', async () => {
@@ -99,7 +99,7 @@ describe('searchRecipesHybrid', () => {
     await searchRecipesHybrid('pasta', fakeVector, { limit: 5 });
     // innerLimit = max(5*3, 30) = 30
     expect(getVectorSearch().limit).toBe(30);
-    expect(getPipeline()[0].$scoreFusion.input.pipelines.text[1].$limit).toBe(30);
+    expect(getPipeline()[0].$rankFusion.input.pipelines.text[1].$limit).toBe(30);
   });
 
   // ── wildcard term generation ───────────────────────────────────────────────

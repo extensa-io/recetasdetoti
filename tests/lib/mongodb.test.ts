@@ -47,7 +47,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       process.env.MONGODB_DATABASE = 'test-recipes';
 
-      const { getDb } = await import('./mongodb');
+      const { getDb } = await import('@/lib/mongodb');
       const db = await getDb();
 
       expect(db).toBeDefined();
@@ -58,7 +58,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       delete process.env.MONGODB_DATABASE;
 
-      const { getDb } = await import('./mongodb');
+      const { getDb } = await import('@/lib/mongodb');
       await getDb();
 
       expect(mockClientInstance.db).toHaveBeenCalledWith('recetas-de-toti');
@@ -67,7 +67,7 @@ describe('mongodb', () => {
     it('returns db object that has a collection method', async () => {
       process.env.NODE_ENV = 'production';
 
-      const { getDb } = await import('./mongodb');
+      const { getDb } = await import('@/lib/mongodb');
       const db = await getDb();
 
       expect(typeof db.collection).toBe('function');
@@ -78,7 +78,7 @@ describe('mongodb', () => {
     it('sets _mongoClientPromise on global in development', async () => {
       process.env.NODE_ENV = 'development';
 
-      await import('./mongodb');
+      await import('@/lib/mongodb');
 
       expect((global as any)._mongoClientPromise).toBeDefined();
     });
@@ -89,7 +89,7 @@ describe('mongodb', () => {
       const fakePromise = Promise.resolve(mockClientInstance);
       (global as any)._mongoClientPromise = fakePromise;
 
-      const mod = await import('./mongodb');
+      const mod = await import('@/lib/mongodb');
 
       expect(mod.default).toBe(fakePromise);
       // MongoClient should NOT have been called again
@@ -101,7 +101,7 @@ describe('mongodb', () => {
     it('creates a new MongoClient in production', async () => {
       process.env.NODE_ENV = 'production';
 
-      await import('./mongodb');
+      await import('@/lib/mongodb');
 
       expect(MockMongoClient).toHaveBeenCalled();
     });
@@ -109,7 +109,7 @@ describe('mongodb', () => {
     it('does not set global cache in production', async () => {
       process.env.NODE_ENV = 'production';
 
-      await import('./mongodb');
+      await import('@/lib/mongodb');
 
       expect((global as any)._mongoClientPromise).toBeUndefined();
     });
@@ -118,7 +118,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       process.env.MONGODB_URI = 'mongodb://custom:27017/mydb';
 
-      await import('./mongodb');
+      await import('@/lib/mongodb');
 
       expect(MockMongoClient).toHaveBeenCalledWith(
         'mongodb://custom:27017/mydb',
@@ -130,7 +130,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       delete process.env.MONGODB_URI;
 
-      await import('./mongodb');
+      await import('@/lib/mongodb');
 
       expect(MockMongoClient).toHaveBeenCalledWith(
         'mongodb://localhost:27017/recetas-de-toti',
@@ -144,7 +144,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       mockClientInstance.connect.mockRejectedValueOnce(new Error('Connection refused'));
 
-      const mod = await import('./mongodb');
+      const mod = await import('@/lib/mongodb');
 
       await expect(mod.default).rejects.toThrow('Connection refused');
     });
@@ -153,7 +153,7 @@ describe('mongodb', () => {
       process.env.NODE_ENV = 'production';
       mockClientInstance.connect.mockRejectedValueOnce(new Error('Timeout'));
 
-      const { getDb } = await import('./mongodb');
+      const { getDb } = await import('@/lib/mongodb');
 
       await expect(getDb()).rejects.toThrow('Timeout');
     });
@@ -163,7 +163,7 @@ describe('mongodb', () => {
     it('all resolve when connection succeeds', async () => {
       process.env.NODE_ENV = 'production';
 
-      const { getDb } = await import('./mongodb');
+      const { getDb } = await import('@/lib/mongodb');
       const [db1, db2, db3] = await Promise.all([getDb(), getDb(), getDb()]);
 
       expect(db1).toBeDefined();

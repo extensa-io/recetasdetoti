@@ -6,7 +6,7 @@ vi.mock('voyageai', () => ({
   VoyageAIClient: vi.fn(function () { return { embed: mockEmbed }; }),
 }));
 
-import { EmbeddingService } from './embedding.service';
+import { EmbeddingService } from '@/server/services/embedding.service';
 
 const makeEmbedResponse = (vectors: number[][], totalTokens = 10) => ({
   data: vectors.map((embedding, index) => ({ index, embedding })),

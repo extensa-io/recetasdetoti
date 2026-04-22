@@ -12,7 +12,7 @@ const mockGetStatsByDifficulty = vi.hoisted(() => vi.fn());
 const mockGenerateRecipeEmbedding = vi.hoisted(() => vi.fn());
 const mockGetModel                = vi.hoisted(() => vi.fn().mockReturnValue('voyage-large-2'));
 
-vi.mock('./recipe.service', () => ({
+vi.mock('@/server/services/recipe.service', () => ({
   RecipeService: vi.fn(function () {
     return {
       getRecipeByTitle:    mockGetRecipeByTitle,
@@ -25,7 +25,7 @@ vi.mock('./recipe.service', () => ({
   }),
 }));
 
-vi.mock('./embedding.service', () => ({
+vi.mock('@/server/services/embedding.service', () => ({
   EmbeddingService: vi.fn(function () {
     return {
       generateRecipeEmbedding: mockGenerateRecipeEmbedding,
@@ -46,7 +46,7 @@ vi.mock('@/lib/bilingual', () => ({
   detectLanguageFromContent: vi.fn().mockReturnValue('en'),
 }));
 
-import { ImportService } from './import.service';
+import { ImportService } from '@/server/services/import.service';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 

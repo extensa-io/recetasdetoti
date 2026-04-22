@@ -106,7 +106,7 @@ export async function searchRecipesHybrid(
 
   const pipeline: any[] = [
     {
-      $scoreFusion: {
+      $rankFusion: {
         input: {
           pipelines: {
             vector: [

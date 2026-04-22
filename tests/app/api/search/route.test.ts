@@ -194,7 +194,7 @@ describe('GET /api/search', () => {
 
   // ── infrastructure errors ──────────────────────────────────────────────────
 
-  it('returns 503 when Atlas $scoreFusion is not supported (codeName)', async () => {
+  it('returns 503 when Atlas hybrid search is not supported (codeName)', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
     const err = Object.assign(new Error('not supported'), { codeName: 'CommandNotSupported' });
@@ -217,10 +217,21 @@ describe('GET /api/search', () => {
     expect(body.error).toContain('Hybrid search is not available');
   });
 
+  it('returns 503 when error message mentions $rankFusion', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockRejectedValue(new Error("Unrecognized pipeline stage name: '$rankFusion'"));
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toContain('Hybrid search is not available');
+  });
+
   it('returns 503 when error message mentions unknown top level operator', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockRejectedValue(new Error("unknown top level operator: '$scoreFusion'"));
+    mockSearchRecipesHybrid.mockRejectedValue(new Error("unknown top level operator: '$rankFusion'"));
 
     const res = await GET(makeRequest({ q: 'pasta' }));
     expect(res.status).toBe(503);

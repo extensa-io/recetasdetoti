@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isCurrentUserAdmin, isUserAdmin, requireAdmin } from './auth-utils';
+import { isCurrentUserAdmin, isUserAdmin, requireAdmin } from '@/lib/auth-utils';
 
 vi.mock('@/auth', () => ({ auth: vi.fn() }));
 vi.mock('@/server/models/user.model', () => ({ getUserCollection: vi.fn() }));

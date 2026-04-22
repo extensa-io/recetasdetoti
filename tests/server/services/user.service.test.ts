@@ -15,7 +15,7 @@ vi.mock('@/server/repositories/user.repository', () => ({
 }));
 vi.mock('@/server/models/user.model', () => ({ getUserCollection: vi.fn() }));
 
-import { UserService } from './user.service';
+import { UserService } from '@/server/services/user.service';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 

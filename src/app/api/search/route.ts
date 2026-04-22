@@ -56,6 +56,7 @@ export async function GET(request: NextRequest) {
       error?.codeName === 'CommandNotSupported' ||
       message.includes('not supported') ||
       message.includes('$scoreFusion') ||
+      message.includes('$rankFusion') ||
       message.includes("Unrecognized pipeline stage name") ||
       message.includes('unknown top level operator');
 

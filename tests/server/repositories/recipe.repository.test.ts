@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ObjectId } from 'mongodb';
-import { RecipeRepository } from './recipe.repository';
+import { RecipeRepository } from '@/server/repositories/recipe.repository';
 
 // ── collection mock factory ────────────────────────────────────────────────────
 
