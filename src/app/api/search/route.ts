@@ -49,22 +49,34 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error: any) {
-    console.error('Hybrid search error:', error);
+    const message: string = error?.message ?? String(error);
+    console.error('Hybrid search error:', { message, codeName: error?.codeName, code: error?.code, error });
 
-    if (error.message?.includes('not supported') || error.codeName === 'CommandNotSupported') {
+    const isAtlasUnsupported =
+      error?.codeName === 'CommandNotSupported' ||
+      message.includes('not supported') ||
+      message.includes('$scoreFusion') ||
+      message.includes("Unrecognized pipeline stage name") ||
+      message.includes('unknown top level operator');
+
+    if (isAtlasUnsupported) {
       return NextResponse.json(
-        { success: false, error: 'Hybrid search is not available on this cluster.' },
+        { success: false, error: 'Hybrid search is not available on this cluster. MongoDB Atlas 8.0+ required.' },
         { status: 503 }
       );
     }
 
-    if (error.message?.includes('index') || error.codeName === 'IndexNotFound') {
+    const isIndexMissing =
+      error?.codeName === 'IndexNotFound' ||
+      message.includes('index');
+
+    if (isIndexMissing) {
       return NextResponse.json(
-        { success: false, error: 'Search index not found. Run "tsx --env-file=.env scripts/create-atlas-indexes.ts" to create it.' },
+        { success: false, error: 'Search index not found. Run scripts/create-atlas-indexes.ts to create it.' },
         { status: 503 }
       );
     }
 
-    return NextResponse.json({ success: false, error: 'Search failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: message || 'Search failed' }, { status: 500 });
   }
 }

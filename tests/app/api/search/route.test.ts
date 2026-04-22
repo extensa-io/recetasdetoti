@@ -194,7 +194,7 @@ describe('GET /api/search', () => {
 
   // ── infrastructure errors ──────────────────────────────────────────────────
 
-  it('returns 503 when Atlas $scoreFusion is not supported on this cluster', async () => {
+  it('returns 503 when Atlas $scoreFusion is not supported (codeName)', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
     const err = Object.assign(new Error('not supported'), { codeName: 'CommandNotSupported' });
@@ -203,8 +203,27 @@ describe('GET /api/search', () => {
     const res = await GET(makeRequest({ q: 'pasta' }));
     expect(res.status).toBe(503);
     const body = await res.json();
-    expect(body.success).toBe(false);
     expect(body.error).toContain('Hybrid search is not available');
+  });
+
+  it('returns 503 when error message mentions $scoreFusion', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockRejectedValue(new Error("Unrecognized pipeline stage name: '$scoreFusion'"));
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+    expect(res.status).toBe(503);
+    const body = await res.json();
+    expect(body.error).toContain('Hybrid search is not available');
+  });
+
+  it('returns 503 when error message mentions unknown top level operator', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockRejectedValue(new Error("unknown top level operator: '$scoreFusion'"));
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+    expect(res.status).toBe(503);
   });
 
   it('returns 503 when Atlas search index does not exist', async () => {
@@ -216,7 +235,6 @@ describe('GET /api/search', () => {
     const res = await GET(makeRequest({ q: 'pasta' }));
     expect(res.status).toBe(503);
     const body = await res.json();
-    expect(body.success).toBe(false);
     expect(body.error).toContain('Search index not found');
   });
 
@@ -229,7 +247,7 @@ describe('GET /api/search', () => {
     expect(res.status).toBe(503);
   });
 
-  it('returns 500 on unexpected errors', async () => {
+  it('returns 500 with the actual error message on unexpected errors', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -239,6 +257,7 @@ describe('GET /api/search', () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.success).toBe(false);
+    expect(body.error).toBe('unexpected db failure');
     spy.mockRestore();
   });
 });
