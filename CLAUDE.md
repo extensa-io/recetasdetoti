@@ -43,6 +43,9 @@ docker-compose up
 # Build for production
 npm run build
 
+# Run tests (all tests live in /tests, never in /src)
+npm test
+
 # Type checking
 npm run typecheck
 
@@ -107,7 +110,7 @@ Perfect for Vercel deployment:
 
 ## Important Conventions
 
-- All AI/LLM features use Anthropic Claude (not OpenAI)
+- All AI/LLM features use Anthropic Claude 
 - MongoDB handles all data persistence including vectors (no separate vector DB)
 - TypeScript strict mode enabled
 - Recipe text files in `/assets/txt/` for initial seeding

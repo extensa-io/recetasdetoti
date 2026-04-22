@@ -50,6 +50,16 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
       const response = await fetch(url);
       const data = await response.json();
 
+      if (!response.ok) {
+        const errorMessage = data.error || 'Search failed. Please try again.';
+        console.error('Search API error:', response.status, errorMessage);
+        if (onSearchResults) {
+          onSearchResults([], query.trim());
+        }
+        alert(`Search error: ${errorMessage}`);
+        return;
+      }
+
       if (data.success && data.data.results?.length > 0) {
         const topResult = data.data.results[0];
 
