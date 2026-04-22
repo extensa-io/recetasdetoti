@@ -4,6 +4,7 @@ import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
+import { generateSlug } from '@/lib/slug';
 import { ObjectId } from 'mongodb';
 
 // GET /api/recipes - List all recipes
@@ -56,17 +57,6 @@ function toTitleCase(str: string): string {
     .split(' ')
     .map((word, i) => (i === 0 || !SMALL_WORDS.has(word)) ? word.charAt(0).toUpperCase() + word.slice(1) : word)
     .join(' ');
-}
-
-function createSlug(title: string): string {
-  return title
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9\s-]/g, '')
-    .replace(/\s+/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '');
 }
 
 
@@ -379,16 +369,9 @@ ${formattedContent}`,
       .trim()
       .toLowerCase();
 
-    // 8. Slug
-    const slug = createSlug(metadata.title);
-    const recipesCollection = await getRecipeCollection();
-    const existingRecipe = await recipesCollection.findOne({ slug });
-    const finalSlug = existingRecipe ? `${slug}_${Date.now()}` : slug;
-
-    // 9. Build recipe document
+    // 8. Build recipe document (slug assigned in insert loop below)
     const recipeDoc: Record<string, any> = {
       title: metadata.title,
-      slug: finalSlug,
       content: formattedContent,
       language: (isBilingualLanguage || detectedLanguage === 'en' || detectedLanguage === 'es')
         ? detectedLanguage as RecipeLanguage
@@ -408,13 +391,32 @@ ${formattedContent}`,
     if (originalContent) recipeDoc.originalContent = originalContent;
     if (bilingualData)   recipeDoc.bilingualData   = bilingualData;
 
-    // 10. Insert
-    const result = await recipesCollection.insertOne(recipeDoc as any);
-    if (!result.insertedId) throw new Error('Failed to insert recipe into database');
+    // 9. Insert with slug — retry with _2, _3, … on duplicate key
+    const recipesCollection = await getRecipeCollection();
+    const baseSlug = generateSlug(metadata.title);
+    let attempt = 1;
+    let insertedId: string;
+    let finalSlug: string;
+
+    while (true) {
+      finalSlug = attempt === 1 ? baseSlug : `${baseSlug}_${attempt}`;
+      try {
+        const result = await recipesCollection.insertOne({ ...recipeDoc, slug: finalSlug } as any);
+        if (!result.insertedId) throw new Error('Failed to insert recipe into database');
+        insertedId = result.insertedId.toString();
+        break;
+      } catch (err: any) {
+        if (err.code === 11000 && err.keyPattern?.slug) {
+          attempt++;
+        } else {
+          throw err;
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,
-      data: { id: result.insertedId.toString(), slug: finalSlug, title: metadata.title },
+      data: { id: insertedId!, slug: finalSlug!, title: metadata.title },
     });
   } catch (error) {
     console.error('Error creating recipe:', error);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateSlug, generateUniqueSlug } from './slug';
+import { generateSlug, generateUniqueSlug } from '@/lib/slug';
 
 describe('generateSlug', () => {
   describe('Happy paths', () => {
@@ -25,7 +25,7 @@ describe('generateSlug', () => {
       expect(generateSlug('Mom\'s Recipe!')).toBe('moms_recipe');
       expect(generateSlug('Recipe #1')).toBe('recipe_1');
       expect(generateSlug('Recipe @ Home')).toBe('recipe_home');
-      expect(generateSlug('Café Latte')).toBe('caf_latte');
+      expect(generateSlug('Café Latte')).toBe('cafe_latte');
     });
 
     it('should handle parentheses and brackets', () => {
@@ -141,9 +141,9 @@ describe('generateSlug', () => {
     });
 
     it('should handle unicode characters', () => {
-      expect(generateSlug('Receta española')).toBe('receta_espaola');
-      expect(generateSlug('Crème brûlée')).toBe('crme_brle');
-      expect(generateSlug('Ñoquis')).toBe('oquis');
+      expect(generateSlug('Receta española')).toBe('receta_espanola');
+      expect(generateSlug('Crème brûlée')).toBe('creme_brulee');
+      expect(generateSlug('Ñoquis')).toBe('noquis');
     });
 
     it('should handle mixed case consistently', () => {

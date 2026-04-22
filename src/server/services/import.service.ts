@@ -88,11 +88,10 @@ export class ImportService {
           }
         }
 
-        // Build recipe document
+        // Build recipe document (slug assigned in insert loop below)
         const now = new Date();
-        const recipeData: Partial<IRecipe> = {
+        const recipeBase: Partial<IRecipe> = {
           title,
-          slug: generateSlug(title),
           content,
           language: language as RecipeLanguage,
           ...(isBilingual && { originalContent: content }),
@@ -107,7 +106,22 @@ export class ImportService {
           updatedAt: now
         };
 
-        await this.recipeService.createRecipe(recipeData);
+        // Insert with slug — retry with _2, _3, … on duplicate key
+        const baseSlug = generateSlug(title);
+        let attempt = 1;
+        while (true) {
+          const slug = attempt === 1 ? baseSlug : `${baseSlug}_${attempt}`;
+          try {
+            await this.recipeService.createRecipe({ ...recipeBase, slug });
+            break;
+          } catch (err: any) {
+            if (err.code === 11000 && err.keyPattern?.slug) {
+              attempt++;
+            } else {
+              throw err;
+            }
+          }
+        }
         console.log(`✓ Imported: ${title}`);
         results.imported++;
 

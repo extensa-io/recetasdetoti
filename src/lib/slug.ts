@@ -7,6 +7,9 @@ export function generateSlug(text: string): string {
   return text
     .toLowerCase()
     .trim()
+    // Normalize accented characters (é→e, ñ→n, etc.)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     // Replace spaces and dashes with underscores
     .replace(/[\s-]+/g, '_')
     // Remove special characters except underscores
