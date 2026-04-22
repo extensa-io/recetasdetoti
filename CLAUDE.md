@@ -1,117 +1,226 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance to Claude Code when working with this repository.
 
 ## Project Overview
 
-Las Recetas de Toti is an advanced recipe management web application showcasing modern AI techniques including:
-- Full-text search (MongoDB Atlas Search)
-- Vector search (MongoDB Atlas Vector Search)
-- RAG (Retrieval-Augmented Generation) with Anthropic Claude
-- AI Agent features for cooking assistance
+**Las Recetas de Toti** is a private, invite-only recipe management web application. Key capabilities:
+- AI-powered recipe import (paste text, upload images, or fetch from URL)
+- Hybrid full-text + vector search via MongoDB Atlas `$scoreFusion`
+- Bilingual recipe support (Italian, French, Portuguese ↔ English)
+- Per-user cooking progress tracking and cooking history
+- Recipe sharing via WhatsApp, link copy, or email (Brevo)
+- Google OAuth with admin-approval access control
 
 ## Tech Stack
 
-- **Framework**: Next.js 14 with TypeScript (Full-stack)
-- **Database**: MongoDB Atlas Local (with vector search capabilities)
-- **AI**: Anthropic Claude API
-- **Styling**: Tailwind CSS with Spanish/Latin-inspired color palette
-- **Authentication**: JWT with jose library
+- **Framework**: Next.js 15 (App Router, TypeScript, `force-dynamic`)
+- **Database**: MongoDB 8+ with Atlas Search + Vector Search (no ORM — raw driver)
+- **AI**: Anthropic Claude (`claude-sonnet-4-5`) for recipe processing; VoyageAI (`voyage-large-2`, 1536 dims) for embeddings
+- **Auth**: NextAuth v5, Google OAuth only, MongoDB adapter, server-side sessions
+- **Styling**: Tailwind CSS + CSS Modules (mixed)
+- **State**: Zustand (global), TanStack Query (server data), React Hook Form (forms)
+- **Validation**: Zod
 - **Container**: Docker & Docker Compose
 
 ## Commands
 
-### Development
 ```bash
-# Install dependencies
+# Development
 npm install
+npm run dev              # http://localhost:3000
+npm run docker           # full stack with MongoDB + Mongo Express
 
-# Run locally
-npm run dev              # Next.js app on http://localhost:3000
-
-# Run with Docker
-npm run docker           # Full stack with MongoDB
-# OR
-docker-compose up
-
-# Access MongoDB UI
-# http://localhost:8081 (Mongo Express)
-```
-
-### Build & Test
-```bash
-# Build for production
+# Build & validate
 npm run build
-
-# Run tests (all tests live in /tests, never in /src)
-npm test
-
-# Type checking
 npm run typecheck
-
-# Linting
 npm run lint
+
+# Tests — all tests live in /tests, NEVER in /src
+npm test
+npm run test:watch
+npm run test:coverage
+
+# Admin scripts (require running MongoDB)
+npm run import-recipes   # bulk import from assets/md/*.md
+npm run clear-recipes    # delete all recipes
+npm run setup-admin      # approve + set admin for nestor.daza@gmail.com
+
+# Manual scripts (run directly with tsx)
+tsx --env-file=.env scripts/ensure-indexes.ts       # create all MongoDB indexes
+tsx --env-file=.env scripts/create-atlas-indexes.ts # create Atlas Search + Vector indexes
+tsx --env-file=.env scripts/backfill-search-text.ts # populate missing searchText fields
 ```
 
 ## Architecture
 
-### Full-Stack Next.js Structure
-- `src/app/` - App Router with pages and API routes
-- `src/lib/` - Shared utilities (MongoDB, Auth, Anthropic)
-- `src/types/` - TypeScript type definitions
+### Directory Structure
 
-### API Routes (Next.js Route Handlers)
-- `src/app/api/health/` - Health check endpoint
-- `src/app/api/auth/` - Authentication (login, register)
-- `src/app/api/recipes/` - Recipe CRUD and search
-- `src/app/api/ai/chat/` - Anthropic Claude integration for RAG
-- `src/app/api/search/vector/` - Vector similarity search
+```
+src/
+├── app/                    # Next.js App Router
+│   ├── api/                # Route handlers (see API Routes below)
+│   ├── auth/               # signin, error, not-approved pages
+│   ├── recipes/[slug]/     # recipe detail + edit pages
+│   ├── recipes/new/        # new recipe page (admin)
+│   ├── layout.tsx          # root layout (fonts, AuthProvider, force-dynamic)
+│   └── page.tsx            # home: landing (unauthed) or recipe list (authed)
+├── components/
+│   ├── auth/               # AuthProvider, SignInButton
+│   ├── recipes/            # all recipe UI components (see Components below)
+│   └── ui/                 # Modal
+├── lib/                    # shared utilities
+│   ├── mongodb.ts          # client singleton, getDb()
+│   ├── auth.ts             # getSession, getCurrentUser, requireAuth
+│   ├── auth-utils.ts       # isCurrentUserAdmin, isUserAdmin, requireAdmin
+│   ├── anthropic.ts        # Anthropic client, generateRecipeResponse()
+│   ├── bilingual.ts        # generateBilingualData(), BILINGUAL_LANGUAGES
+│   ├── cuisines.ts         # CUISINES const array + Cuisine type
+│   └── slug.ts             # generateSlug(), generateUniqueSlug()
+├── server/                 # server-only code
+│   ├── models/             # TypeScript interfaces + getCollection() factories
+│   ├── repositories/       # BaseRepository + typed subclasses
+│   ├── services/           # business logic
+│   └── utils/              # re-exports getDb
+└── types/index.ts          # frontend-facing interfaces (Recipe, User, ApiResponse)
+
+tests/                      # Vitest unit tests — mirrors src/ structure
+assets/md/                  # 75+ markdown recipe source files for bulk import
+scripts/                    # standalone admin/maintenance scripts (tsx)
+docs/ATLAS_SEARCH.md        # Atlas Search setup guide
+```
+
+### Access Control
+
+Two-level system stored in `user.authorization`:
+- **Unapproved**: can sign in with Google but sees `/auth/not-approved`
+- **Approved** (`isApproved: true`): can browse, search, track progress, share
+- **Admin** (`isAdmin: true`): can also create, edit, delete recipes; generate bilingual data
+
+Bootstrap: run `npm run setup-admin` after first sign-in to approve your own account.
+
+### API Routes
+
+All routes under `src/app/api/`. All except `/api/health` and `/api/share/email` require authentication.
+
+| Route | Method | Auth | Purpose |
+|---|---|---|---|
+| `/api/health` | GET | None | Status check |
+| `/api/recipes` | GET | Any | List all recipes (no embedding vectors) |
+| `/api/recipes` | POST | Admin | Create recipe — full AI pipeline (see below) |
+| `/api/recipes/[slug]` | GET | Any | Fetch single recipe |
+| `/api/recipes/[slug]` | PUT | Admin | Update; regenerates embeddings if title/content changed |
+| `/api/recipes/[slug]` | DELETE | Admin | Delete recipe + all progress records |
+| `/api/recipes/[slug]/bilingual` | POST | Admin | Generate/regenerate bilingual data via Claude |
+| `/api/recipes/[slug]/cooking-history` | GET/POST/DELETE | Any | Manage cooking history |
+| `/api/recipes/[slug]/progress` | GET/POST/DELETE | Any | Manage ingredient/step progress |
+| `/api/recipes/extract-from-image` | POST | Admin | Claude Vision extracts recipe text from 1–5 images |
+| `/api/recipes/extract-from-url` | POST | Admin | Fetch URL, strip HTML, extract recipe text via Claude |
+| `/api/search` | GET | Any | Hybrid search (`?q=`, `cuisine=`, `difficulty=`, `limit=`) |
+| `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
+| `/api/share/email` | POST | None | Send recipe share email via Brevo |
+| `/api/user/search-preferences` | GET/POST | Any | Manage `autoSelectTopResult` preference |
+
+### Recipe Creation AI Pipeline (POST /api/recipes)
+
+Four sequential Claude calls + one Voyage call:
+1. **Validate** — detect language, check title, confirm it's a recipe
+2. **Translate** — for `it/fr/pt`: translate to English in parallel with step 3
+3. **Bilingual data** — for `it/fr/pt`: generate `{ingredients, steps, vocab}` in parallel with step 2
+4. **Format** — convert to structured markdown (English headers: Ingredients, Preparation Steps, Notes)
+5. **Extract metadata** — `difficulty`, `cuisine`, `servings`, `prepTime`, `cookTime`
+6. **Embeddings** — generate Voyage `voyage-large-2` vector + strip markdown to populate `searchText`
+
+### Search Architecture
+
+`GET /api/search` calls `searchRecipesHybrid()` in `src/server/models/recipe.model.ts`:
+- Requires `VOYAGE_API_KEY` and MongoDB Atlas 8.0+ with two indexes:
+  - `recipe_search_index` — Atlas Search (lucene.standard on title/content/searchText)
+  - `recipe_vector_index` — Vector Search (cosine, 1536 dims, on embedding.vector)
+- `$scoreFusion` combines both with 0.5/0.5 weights
+- Text sub-pipeline: fuzzy match (`maxEdits: 1`) + wildcard prefix (`term*`) on searchText
+- Returns 503 with descriptive error when indexes missing or Atlas not supported
+
+### Bilingual Recipes
+
+`BILINGUAL_LANGUAGES = new Set(['it', 'fr', 'pt'])` in `src/lib/bilingual.ts` is the single source of truth.
+
+Bilingual recipes store:
+- `content` — English version
+- `originalContent` — original language
+- `bilingualData.ingredients[]` — `{original, english}` pairs
+- `bilingualData.steps[]` — `{original, english, vocab[{word, translation}]}` 
+- `bilingualData.vocabLegend[]` — consolidated vocabulary
+
+`BilingualRecipeContent` renders side-by-side columns with vocabulary tooltips. Progress is local-only (not persisted) in the bilingual view.
+
+### Data Layer
+
+No ORM — raw MongoDB driver throughout.
+
+`BaseRepository<T>` (`src/server/repositories/base.repository.ts`) provides: `findById`, `find`, `search` (paginated), `create`, `update`, `delete`, `count`, `exists`, `aggregate`, `distinct`. The `search()` method supports `$text` scoring and returns `PaginatedResult<T>`.
+
+`RecipeRepository` overrides `search()` to always strip `embedding.vector` from results.
 
 ### Database Collections
-- `recipes` - Main recipe collection with text indexing
-- `users` - User authentication and preferences
-- Future: Recipe embeddings for vector search
 
-### Key Files
-- `src/lib/mongodb.ts` - MongoDB connection with connection pooling
-- `src/lib/auth.ts` - JWT authentication utilities
-- `src/lib/anthropic.ts` - Anthropic Claude API integration
-- `src/types/index.ts` - Application type definitions
+| Collection | Model | Purpose |
+|---|---|---|
+| `recipes` | `IRecipe` | Recipes with embeddings and searchText |
+| `users` | `IUser` | Users with authorization, preferences |
+| `cooking_history` | `ICookingHistory` | Per-user per-recipe cooking events |
+| `user_recipe_progress` | `IUserRecipeProgress` | Checked ingredient/step indices |
+| `searchlogs` | `ISearchLog` | Search analytics |
+| `accounts`, `sessions`, `verification_tokens` | NextAuth | Auth adapter collections |
+
+### Key Conventions
+
+- **Slugs**: snake_case with `_` separators (not hyphens). Collision resolution appends `_<counter>` (lib) or `_<timestamp>` (POST route).
+- **No embedding vectors in list responses**: `RecipeRepository.search()` and `GET /api/recipes` always project out `embedding.vector`.
+- **Next.js 15 async params**: All route handlers and pages use `const { slug } = await context.params`.
+- **API responses**: `{ success: boolean, data?, error? }` — consistent throughout.
+- **`force-dynamic`**: Root layout exports this to disable static generation globally.
+- **CSS**: Component-scoped styles in `.module.css` files; Tailwind for utilities.
 
 ## Environment Variables
 
-Key variables defined in `.env` (copy from `.env.example`):
-- `ANTHROPIC_API_KEY` - Required for AI features
-- `JWT_SECRET` - For authentication
-- `MONGODB_URI` - MongoDB connection (default: mongodb://mongodb:27017/recetas-de-toti)
-- `MONGODB_DATABASE` - Database name
+Copy `.env.example` to `.env`:
+
+```
+MONGODB_URI             # Atlas URI (prod) or mongodb://localhost:27017 (dev)
+MONGODB_DATABASE        # recetas-de-toti
+NEXT_PUBLIC_API_URL     # App base URL
+ANTHROPIC_API_KEY       # Required for all recipe creation and AI chat
+VOYAGE_API_KEY          # Required for search (embeddings)
+NEXTAUTH_URL            # App base URL (for NextAuth redirects)
+NEXTAUTH_SECRET         # JWT signing secret
+GOOGLE_CLIENT_ID        # Google OAuth app
+GOOGLE_CLIENT_SECRET    # Google OAuth app
+BREVO_API_KEY           # Email sharing (optional)
+BREVO_SENDER_EMAIL      # Sender address
+BREVO_SENDER_NAME       # Display name (default: "Recetas de Toti")
+```
 
 ## Docker Services
 
-- `mongodb` - MongoDB Atlas Local on port 27017
-- `app` - Next.js full-stack app on port 3000
-- `mongo-express` - MongoDB UI on port 8081
+```
+mongodb      port 27017   mongodb/mongodb-atlas-local (supports Atlas Search locally)
+app          port 3000    Next.js dev server
+mongo-express port 8081   MongoDB web UI
+```
 
-## Design System
+MongoDB image is `mongodb-atlas-local` — required to run Atlas Search indexes locally.
 
-Spanish/Latin-inspired color palette:
-- Primary: Paprika Red (#E34234)
-- Secondary: Saffron Yellow (#F4C430)
-- Accent: Avocado Green (#568203)
-- Dark: Dark Chocolate (#3B2F2F)
+## Testing
+
+- Framework: Vitest with `happy-dom` environment
+- **All test files live in `/tests`, mirroring `src/` — never inside `src/`**
+- Imports in test files use `@/` aliases, never relative paths
+- All external dependencies mocked with `vi.mock()` + `vi.hoisted()`
+- Coverage measured on `src/lib/**` and `src/server/**` only
+- Thresholds: 80% statements/functions/lines, 75% branches
+- Pre-push git hook enforces tests before pushing
 
 ## Deployment
 
-Perfect for Vercel deployment:
-- Single Next.js app with API routes
-- No separate backend required
-- MongoDB Atlas for production database
-- Environment variables configured in Vercel dashboard
-
-## Important Conventions
-
-- All AI/LLM features use Anthropic Claude 
-- MongoDB handles all data persistence including vectors (no separate vector DB)
-- TypeScript strict mode enabled
-- Recipe text files in `/assets/txt/` for initial seeding
-- API responses follow consistent `{ success, data, error }` format
+Deployed on Vercel (region: `iad1`). Requires MongoDB Atlas (not Atlas Local) in production with both Atlas Search indexes created via `scripts/create-atlas-indexes.ts`.
