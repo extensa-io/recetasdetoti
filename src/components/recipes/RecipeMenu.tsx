@@ -196,42 +196,6 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, hasBili
           <>
             <div className={styles.overlay} onClick={() => setIsOpen(false)} />
             <div className={styles.menu}>
-              <button className={styles.menuItem} onClick={handleShareClick}>
-                <svg
-                  width="20"
-                  height="20"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <circle cx="18" cy="5" r="3"></circle>
-                  <circle cx="6" cy="12" r="3"></circle>
-                  <circle cx="18" cy="19" r="3"></circle>
-                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
-                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
-                </svg>
-                Share Recipe
-              </button>
-              {showBilingualOption && (
-                <button
-                  className={styles.menuItem}
-                  onClick={handleGenerateBilingual}
-                  disabled={isGeneratingBilingual}
-                >
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M5 8l6 6"></path>
-                    <path d="M4 14l6-6 2-3"></path>
-                    <path d="M2 5h12"></path>
-                    <path d="M7 2h1"></path>
-                    <path d="M22 22l-5-10-5 10"></path>
-                    <path d="M14 18h6"></path>
-                  </svg>
-                  {isGeneratingBilingual ? 'Generating…' : 'Generate bilingual data'}
-                </button>
-              )}
               {isAdmin && (
                 <>
                   <button className={styles.menuItem} onClick={handleEdit}>
@@ -250,6 +214,23 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, hasBili
                     </svg>
                     Edit Recipe
                   </button>
+                  {showBilingualOption && (
+                    <button
+                      className={styles.menuItem}
+                      onClick={handleGenerateBilingual}
+                      disabled={isGeneratingBilingual}
+                    >
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M5 8l6 6"></path>
+                        <path d="M4 14l6-6 2-3"></path>
+                        <path d="M2 5h12"></path>
+                        <path d="M7 2h1"></path>
+                        <path d="M22 22l-5-10-5 10"></path>
+                        <path d="M14 18h6"></path>
+                      </svg>
+                      {isGeneratingBilingual ? 'Generating…' : 'Generate bilingual data'}
+                    </button>
+                  )}
                   <button
                     className={`${styles.menuItem} ${styles.deleteItem}`}
                     onClick={handleDeleteClick}
@@ -271,6 +252,25 @@ export function RecipeMenu({ recipeSlug, recipeTitle, recipeDescription, hasBili
                   </button>
                 </>
               )}
+              <button className={styles.menuItem} onClick={handleShareClick}>
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="18" cy="5" r="3"></circle>
+                  <circle cx="6" cy="12" r="3"></circle>
+                  <circle cx="18" cy="19" r="3"></circle>
+                  <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                  <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                </svg>
+                Share Recipe
+              </button>
             </div>
           </>
         )}
