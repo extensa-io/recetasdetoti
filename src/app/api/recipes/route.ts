@@ -62,15 +62,15 @@ function toTitleCase(str: string): string {
 
 
 const RECIPE_TEMPLATE = `
-You are a recipe formatting assistant. Convert the provided recipe text into a well-structured markdown format.
+You are a recipe formatting assistant. Your ONLY job is to restructure the layout of the provided recipe text into markdown — you must NOT rewrite, paraphrase, summarise, or alter the wording in any way.
 
-IMPORTANT RULES:
-- DO NOT add any descriptions, introductions, or text that is not in the original recipe
-- DO NOT add extra blank lines between sections or list items
-- Use EXACTLY the format shown below with single line spacing
-- Only format what is already present in the original text
-- Include the title as the first heading
-- Use section titles in English (this is always the English version)
+CRITICAL RULES:
+- COPY every ingredient and every step WORD FOR WORD from the input. Do not change a single word.
+- DO NOT merge, split, reorder, or drop any ingredient or step.
+- DO NOT add descriptions, introductions, tips, or any text that is not in the original.
+- DO NOT add extra blank lines between sections or list items.
+- Use English section headers regardless of the recipe language (this is always the English-header version).
+- Include the title as the first heading.
 
 ## Required Structure:
 
@@ -98,7 +98,7 @@ IMPORTANT RULES:
 - Prep time: 15 minutes
 - Can be stored in refrigerator for up to 3 days
 
-Convert the following recipe text to this format. Use English for ALL section headers. DO NOT add any content that is not in the original:
+Convert the following recipe text to this format. Use English for ALL section headers. Copy every ingredient and every step VERBATIM — do not change a single word of the actual recipe content:
 `;
 
 // POST /api/recipes - Create new recipe (admin only)
