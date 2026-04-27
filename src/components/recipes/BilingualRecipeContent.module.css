@@ -284,6 +284,11 @@
     border-bottom: 1px solid var(--rule);
   }
 
+  .ingItem {
+    font-size: 1.125rem;
+    padding: 0.45rem 0.75rem;
+  }
+
   .stepPair {
     grid-template-columns: 1fr;
   }
@@ -291,6 +296,16 @@
   .stepCellOrig {
     border-right: none;
     border-bottom: 1px solid var(--rule);
+  }
+
+  .stepCell {
+    font-size: 1.125rem;
+    line-height: 1.6;
+    padding: 0.85rem 0.875rem;
+  }
+
+  .vocabEntry {
+    font-size: 1.05rem;
   }
 
   .vocabGrid {
