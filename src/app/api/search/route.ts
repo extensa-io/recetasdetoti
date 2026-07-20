@@ -1,7 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { searchRecipesHybrid } from '@/server/models/recipe.model';
 import { EmbeddingService } from '@/server/services/embedding.service';
+
+// Small in-memory TTL cache for query embeddings. Repeat searches (common when
+// users retype the same terms) reuse the vector instead of re-calling Voyage.
+const QUERY_CACHE_TTL_MS = 5 * 60 * 1000;
+const QUERY_CACHE_MAX = 500;
+const queryEmbeddingCache = new Map<string, { vector: number[]; expiresAt: number }>();
+
+async function getQueryEmbedding(query: string): Promise<number[]> {
+  const key = query.trim().toLowerCase();
+  const now = Date.now();
+  const cached = queryEmbeddingCache.get(key);
+  if (cached && cached.expiresAt > now) {
+    return cached.vector;
+  }
+
+  const { embedding } = await new EmbeddingService().generateQueryEmbedding(query);
+
+  if (queryEmbeddingCache.size >= QUERY_CACHE_MAX) {
+    for (const [k, v] of queryEmbeddingCache) {
+      if (v.expiresAt <= now) queryEmbeddingCache.delete(k);
+    }
+    if (queryEmbeddingCache.size >= QUERY_CACHE_MAX) {
+      queryEmbeddingCache.delete(queryEmbeddingCache.keys().next().value!);
+    }
+  }
+  queryEmbeddingCache.set(key, { vector: embedding, expiresAt: now + QUERY_CACHE_TTL_MS });
+  return embedding;
+}
 
 /**
  * GET /api/search?q=query&cuisine=italian&difficulty=easy&limit=10
@@ -12,9 +41,15 @@ import { EmbeddingService } from '@/server/services/embedding.service';
  */
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+
+    // Rate limit: 30 searches per minute per user (each embeds via Voyage).
+    if (!rateLimit(`search:${gate.user.id}`, 30, 60 * 1000).allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many searches. Please slow down.' },
+        { status: 429 }
+      );
     }
 
     const searchParams = request.nextUrl.searchParams;
@@ -34,8 +69,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const embeddingService = new EmbeddingService();
-    const { embedding: queryVector } = await embeddingService.generateQueryEmbedding(query);
+    const queryVector = await getQueryEmbedding(query);
 
     const results = await searchRecipesHybrid(query, queryVector, { cuisine, difficulty, limit });
 
@@ -78,6 +112,6 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: false, error: message || 'Search failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: 'Search failed. Please try again.' }, { status: 500 });
   }
 }

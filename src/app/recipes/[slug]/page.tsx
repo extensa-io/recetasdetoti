@@ -16,18 +16,19 @@ interface RecipePageProps {
 export default async function RecipePage({ params }: RecipePageProps) {
   const session = await auth();
 
-  if (!session) {
+  if (!session || (session.user as any)?.authorization?.isApproved !== true) {
     redirect('/');
   }
 
   // Await params before using (Next.js 15 requirement)
   const { slug } = await params;
 
-  // Fetch recipe by slug
+  // Fetch recipe by slug (drop the large embedding vector — unused here)
   const recipesCollection = await getRecipeCollection();
-  const recipe = await recipesCollection.findOne({
-    slug
-  } as Filter<IRecipe>);
+  const recipe = await recipesCollection.findOne(
+    { slug } as Filter<IRecipe>,
+    { projection: { 'embedding.vector': 0 } }
+  );
 
   if (!recipe) {
     return (

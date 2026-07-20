@@ -1,7 +1,15 @@
 import { MongoClient, MongoClientOptions } from 'mongodb';
 
 const uri = process.env.MONGODB_URI || 'mongodb://localhost:27017/recetas-de-toti';
-const options: MongoClientOptions = {};
+
+// Serverless-friendly pool: cap connections per warm lambda and reap idle ones
+// so many concurrent instances don't exhaust the Atlas connection limit.
+const options: MongoClientOptions = {
+  maxPoolSize: 10,
+  minPoolSize: 0,
+  maxIdleTimeMS: 30_000,
+  serverSelectionTimeoutMS: 10_000,
+};
 
 let client: MongoClient;
 let clientPromise: Promise<MongoClient>;

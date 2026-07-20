@@ -6,7 +6,7 @@ This file provides guidance to Claude Code when working with this repository.
 
 **Las Recetas de Toti** is a private, invite-only recipe management web application. Key capabilities:
 - AI-powered recipe import (paste text, upload images, or fetch from URL)
-- Hybrid full-text + vector search via MongoDB Atlas `$scoreFusion`
+- Hybrid full-text + vector search via MongoDB Atlas `$rankFusion`
 - Bilingual recipe support (Italian, French, Portuguese ↔ English)
 - Per-user cooking progress tracking and cooking history
 - Recipe sharing via WhatsApp, link copy, or email (Brevo)
@@ -19,8 +19,8 @@ This file provides guidance to Claude Code when working with this repository.
 - **AI**: Anthropic Claude (`claude-sonnet-4-5`) for recipe processing; VoyageAI (`voyage-large-2`, 1536 dims) for embeddings
 - **Auth**: NextAuth v5, Google OAuth only, MongoDB adapter, server-side sessions
 - **Styling**: Tailwind CSS + CSS Modules (mixed)
-- **State**: Zustand (global), TanStack Query (server data), React Hook Form (forms)
-- **Validation**: Zod
+- **State/data fetching**: hand-rolled `fetch` + React `useState`/`useEffect` (no Zustand/TanStack Query/React Hook Form — these were planned but never wired up and have been removed)
+- **Validation**: lightweight manual checks in route handlers (no Zod)
 - **Container**: Docker & Docker Compose
 
 ## Commands
@@ -67,22 +67,20 @@ src/
 │   └── page.tsx            # home: landing (unauthed) or recipe list (authed)
 ├── components/
 │   ├── auth/               # AuthProvider, SignInButton
-│   ├── recipes/            # all recipe UI components (see Components below)
-│   └── ui/                 # Modal
+│   └── recipes/            # all recipe UI components (see Components below)
 ├── lib/                    # shared utilities
-│   ├── mongodb.ts          # client singleton, getDb()
-│   ├── auth.ts             # getSession, getCurrentUser, requireAuth
-│   ├── auth-utils.ts       # isCurrentUserAdmin, isUserAdmin, requireAdmin
+│   ├── mongodb.ts          # client singleton (serverless pool tuned), getDb()
+│   ├── api-guard.ts        # requireApproved()/requireAdmin() route guards + ok()/fail() helpers
+│   ├── ssrf.ts             # assertPublicUrl()/safeFetch() — SSRF protection for user URLs
+│   ├── rate-limit.ts       # in-memory fixed-window rate limiter
 │   ├── anthropic.ts        # Anthropic client, generateRecipeResponse()
 │   ├── bilingual.ts        # generateBilingualData(), BILINGUAL_LANGUAGES
 │   ├── cuisines.ts         # CUISINES const array + Cuisine type
 │   └── slug.ts             # generateSlug(), generateUniqueSlug()
-├── server/                 # server-only code
-│   ├── models/             # TypeScript interfaces + getCollection() factories
-│   ├── repositories/       # BaseRepository + typed subclasses
-│   ├── services/           # business logic
-│   └── utils/              # re-exports getDb
-└── types/index.ts          # frontend-facing interfaces (Recipe, User, ApiResponse)
+└── server/                 # server-only code
+    ├── models/             # TypeScript interfaces + getCollection() factories
+    ├── repositories/       # BaseRepository + typed subclasses (used by import scripts)
+    └── services/           # business logic (EmbeddingService, RecipeService, ImportService)
 
 tests/                      # Vitest unit tests — mirrors src/ structure
 assets/md/                  # 75+ markdown recipe source files for bulk import
@@ -93,15 +91,17 @@ docs/ATLAS_SEARCH.md        # Atlas Search setup guide
 ### Access Control
 
 Two-level system stored in `user.authorization`:
-- **Unapproved**: can sign in with Google but sees `/auth/not-approved`
+- **Unapproved**: the `signIn` callback redirects them to `/auth/not-approved` and no session is issued (this also covers brand-new first-time sign-ins)
 - **Approved** (`isApproved: true`): can browse, search, track progress, share
 - **Admin** (`isAdmin: true`): can also create, edit, delete recipes; generate bilingual data
+
+Enforcement is defense-in-depth: the `signIn` callback (`src/auth.ts`) blocks unapproved sessions, and every API route re-checks via `requireApproved()`/`requireAdmin()` from `src/lib/api-guard.ts`. The guards read `authorization` off the session (populated by the `session` callback) — no extra DB round-trip.
 
 Bootstrap: run `npm run setup-admin` after first sign-in to approve your own account.
 
 ### API Routes
 
-All routes under `src/app/api/`. All except `/api/health` and `/api/share/email` require authentication.
+All routes under `src/app/api/`. All except `/api/health` require an authenticated, **approved** session (admin routes require `isAdmin`). AI-backed routes are rate-limited per user via `src/lib/rate-limit.ts`.
 
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
@@ -118,7 +118,7 @@ All routes under `src/app/api/`. All except `/api/health` and `/api/share/email`
 | `/api/recipes/extract-from-url` | POST | Admin | Fetch URL, strip HTML, extract recipe text via Claude |
 | `/api/search` | GET | Any | Hybrid search (`?q=`, `cuisine=`, `difficulty=`, `limit=`) |
 | `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
-| `/api/share/email` | POST | None | Send recipe share email via Brevo |
+| `/api/share/email` | POST | Any | Send recipe share email via Brevo (HTML-escaped, URL must be same-origin, rate-limited) |
 | `/api/user/search-preferences` | GET/POST | Any | Manage `autoSelectTopResult` preference |
 
 ### Recipe Creation AI Pipeline (POST /api/recipes)
@@ -137,8 +137,10 @@ Four sequential Claude calls + one Voyage call:
 - Requires `VOYAGE_API_KEY` and MongoDB Atlas 8.0+ with two indexes:
   - `recipe_search_index` — Atlas Search (lucene.standard on title/content/searchText)
   - `recipe_vector_index` — Vector Search (cosine, 1536 dims, on embedding.vector)
-- `$scoreFusion` combines both with 0.5/0.5 weights
+- `$rankFusion` combines the vector and text sub-pipelines (reciprocal rank fusion)
 - Text sub-pipeline: fuzzy match (`maxEdits: 1`) + wildcard prefix (`term*`) on searchText
+- Query embeddings are cached in-memory (5 min TTL) so repeat searches skip the Voyage call
+- `numCandidates` for vector search is capped at 1000
 - Returns 503 with descriptive error when indexes missing or Atlas not supported
 
 ### Bilingual Recipes
@@ -176,7 +178,7 @@ No ORM — raw MongoDB driver throughout.
 ### Key Conventions
 
 - **Slugs**: snake_case with `_` separators (not hyphens). Collision resolution appends `_<counter>` (lib) or `_<timestamp>` (POST route).
-- **No embedding vectors in list responses**: `RecipeRepository.search()` and `GET /api/recipes` always project out `embedding.vector`.
+- **No embedding vectors in responses**: `GET /api/recipes`, `GET /api/recipes/[slug]`, the recipe detail page, and `RecipeRepository.search()` all project out `embedding.vector`. Hot slug lookups (progress, cooking-history, cooking-session) project `_id` only.
 - **Next.js 15 async params**: All route handlers and pages use `const { slug } = await context.params`.
 - **API responses**: `{ success: boolean, data?, error? }` — consistent throughout.
 - **`force-dynamic`**: Root layout exports this to disable static generation globally.

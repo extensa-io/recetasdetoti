@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, requireAdmin, isDenied } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getUserRecipeProgressCollection } from '@/server/models/user-recipe-progress.model';
 import { buildSearchText } from '@/lib/search-text';
+import { EmbeddingService } from '@/server/services/embedding.service';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
@@ -17,22 +18,17 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { 'embedding.vector': 0 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(
@@ -54,57 +50,13 @@ export async function GET(
   }
 }
 
-// Helper function to generate embeddings
-async function generateEmbeddings(text: string): Promise<number[]> {
-  const voyageApiKey = process.env.VOYAGE_API_KEY;
-  if (!voyageApiKey) {
-    throw new Error('VOYAGE_API_KEY not configured');
-  }
-
-  const response = await fetch('https://api.voyageai.com/v1/embeddings', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${voyageApiKey}`,
-    },
-    body: JSON.stringify({
-      input: text,
-      model: 'voyage-large-2',
-      input_type: 'document',
-    }),
-  });
-
-  if (!response.ok) {
-    const error = await response.text();
-    throw new Error(`Voyage AI API error: ${error}`);
-  }
-
-  const data = await response.json();
-  return data.data[0].embedding;
-}
-
 export async function PUT(
   request: NextRequest,
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
-      return NextResponse.json(
-        { success: false, error: 'Admin access required' },
-        { status: 403 }
-      );
-    }
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
@@ -135,10 +87,11 @@ export async function PUT(
 
     const recipesCollection = await getRecipeCollection();
 
-    // Get current recipe to check if content changed
-    const currentRecipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    // Get current recipe to check if content changed (only need title/content)
+    const currentRecipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { title: 1, content: 1 } }
+    );
 
     if (!currentRecipe) {
       return NextResponse.json(
@@ -155,11 +108,12 @@ export async function PUT(
     if (contentChanged) {
       try {
         const embeddingText = `${updateData.title}\n${updateData.content}`;
-        const embedding = await generateEmbeddings(embeddingText);
+        const embeddingService = new EmbeddingService();
+        const { embedding } = await embeddingService.generateRecipeEmbedding(embeddingText);
 
         updateData.embedding = {
           vector: embedding,
-          model: 'voyage-large-2',
+          model: embeddingService.getModel(),
           createdAt: new Date(),
         };
         updateData.searchText = buildSearchText(updateData.title, updateData.content);
@@ -205,32 +159,18 @@ export async function DELETE(
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    // Check if user is admin
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
-      return NextResponse.json(
-        { success: false, error: 'Admin access required' },
-        { status: 403 }
-      );
-    }
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
-    // Find the recipe first to get its _id
+    // Find the recipe first to get its _id (only field we need)
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { _id: 1, slug: 1, title: 1 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(

@@ -71,6 +71,16 @@ async function ensureAllIndexes() {
     );
     console.log('✅ Cooking session indexes created');
 
+    // 2c. Cooking History Collection Indexes
+    console.log('\n📝 Creating cooking history indexes...');
+    const cookingHistoryCollection = db.collection('cooking_history');
+
+    await cookingHistoryCollection.createIndex(
+      { userId: 1, recipeId: 1, cookedAt: -1 },
+      { name: 'user_recipe_cooked_at_index' }
+    );
+    console.log('✅ Cooking history indexes created');
+
     // 3. Users Collection Indexes
     console.log('\n📝 Creating user indexes...');
     const usersCollection = db.collection('users');

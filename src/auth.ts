@@ -16,21 +16,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     strategy: 'database',
   },
   callbacks: {
-    async signIn({ user, account, profile }) {
-      // Check if user is approved
+    async signIn({ user }) {
       if (!user.email) return false;
 
       const userCollection = await getUserCollection();
       const dbUser = await userCollection.findOne({ email: user.email });
 
-      if (!dbUser) {
-        // New user - will be created by adapter, but not approved yet
-        return true;
-      }
-
-      // Check if user is approved
-      if (!dbUser.authorization?.isApproved) {
-        // Redirect to a custom "not approved" page
+      // Deny both brand-new and existing-but-unapproved users. The adapter
+      // still persists a new user record (so an admin can approve them later),
+      // but returning the redirect prevents an unapproved session from being
+      // issued. Approval is also re-checked at the API layer (see api-guard).
+      if (!dbUser?.authorization?.isApproved) {
         return '/auth/not-approved';
       }
 
@@ -38,19 +34,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
     async session({ session, user }) {
       if (session?.user) {
-        // Get full user data from MongoDB
-        const userCollection = await getUserCollection();
-        const dbUser = await userCollection.findOne({ email: user.email || '' });
-
-        // Add user ID to session
+        // The MongoDB adapter already loaded the full user document, so read
+        // authorization from it directly instead of issuing another query.
         (session.user as any).id = (user as any).id;
 
-        if (dbUser?.authorization) {
+        const authorization = (user as any).authorization;
+        if (authorization) {
           (session.user as any).authorization = {
-            isApproved: dbUser.authorization.isApproved,
-            isAdmin: dbUser.authorization.isAdmin,
-            approvedAt: dbUser.authorization.approvedAt,
-            approvedBy: dbUser.authorization.approvedBy?.toString(),
+            isApproved: authorization.isApproved,
+            isAdmin: authorization.isAdmin,
+            approvedAt: authorization.approvedAt,
+            approvedBy: authorization.approvedBy?.toString(),
           };
         }
       }

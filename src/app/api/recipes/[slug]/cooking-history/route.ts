@@ -1,9 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, isDenied } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getCookingHistoryCollection } from '@/server/models/cooking-history.model';
-import { getUserCollection } from '@/server/models/user.model';
-import { Filter } from 'mongodb';
+import { Filter, ObjectId } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
 interface RouteContext {
@@ -18,23 +17,19 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
-    // Find recipe
+    // Find recipe (only need its _id)
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { _id: 1 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(
@@ -43,22 +38,11 @@ export async function GET(
       );
     }
 
-    // Get user
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
     // Get cooking history
     const cookingHistoryCollection = await getCookingHistoryCollection();
     const history = await cookingHistoryCollection
       .find({
-        userId: user._id,
+        userId,
         recipeId: recipe._id,
       })
       .sort({ cookedAt: -1 })
@@ -93,38 +77,23 @@ export async function POST(
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
-    // Find recipe
+    // Find recipe (only need its _id)
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { _id: 1 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(
         { success: false, error: 'Recipe not found' },
-        { status: 404 }
-      );
-    }
-
-    // Get user
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
         { status: 404 }
       );
     }
@@ -137,7 +106,7 @@ export async function POST(
     // Check if already recorded today
     const cookingHistoryCollection = await getCookingHistoryCollection();
     const existingToday = await cookingHistoryCollection.findOne({
-      userId: user._id,
+      userId,
       recipeId: recipe._id,
       cookedAt: {
         $gte: startOfDay,
@@ -157,7 +126,7 @@ export async function POST(
 
     // Record cooking event
     const result = await cookingHistoryCollection.insertOne({
-      userId: user._id,
+      userId,
       recipeId: recipe._id,
       cookedAt: now,
       createdAt: now,
@@ -189,23 +158,19 @@ export async function DELETE(
   context: RouteContext
 ) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
-    // Find recipe
+    // Find recipe (only need its _id)
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({
-      slug
-    } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { _id: 1 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(
@@ -214,21 +179,10 @@ export async function DELETE(
       );
     }
 
-    // Get user
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
     // Delete all cooking history for this recipe and user
     const cookingHistoryCollection = await getCookingHistoryCollection();
     const result = await cookingHistoryCollection.deleteMany({
-      userId: user._id,
+      userId,
       recipeId: recipe._id,
     });
 

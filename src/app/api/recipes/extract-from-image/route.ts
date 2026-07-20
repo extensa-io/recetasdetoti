@@ -1,25 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireAdmin, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
 
 // POST /api/recipes/extract-from-image - Extract recipe text from image using Claude Vision
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
 
-    // Check if user is admin
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
+    if (!rateLimit(`extract-image:${gate.user.id}`, 30, 60 * 60 * 1000).allowed) {
       return NextResponse.json(
-        { success: false, error: 'Admin access required' },
-        { status: 403 }
+        { success: false, error: 'Too many extractions. Please try again later.' },
+        { status: 429 }
       );
     }
 

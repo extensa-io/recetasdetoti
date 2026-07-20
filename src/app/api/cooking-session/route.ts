@@ -1,38 +1,23 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
-import { Filter } from 'mongodb';
+import { requireApproved, isDenied } from '@/lib/api-guard';
+import { Filter, ObjectId } from 'mongodb';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getCookingSessionCollection } from '@/server/models/cooking-session.model';
-import { getUserCollection } from '@/server/models/user.model';
 import type { IRecipe } from '@/server/models/recipe.model';
 
 // GET /api/cooking-session - List the current user's active cooking session
 export async function GET() {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     // Join to recipes so the switcher bar has titles/slugs.
     // $unwind drops orphaned entries whose recipe was deleted.
     const cookingSessionCollection = await getCookingSessionCollection();
     const sessions = await cookingSessionCollection
       .aggregate([
-        { $match: { userId: user._id } },
+        { $match: { userId } },
         { $sort: { startedAt: -1 } },
         {
           $lookup: {
@@ -70,13 +55,9 @@ export async function GET() {
 // POST /api/cooking-session - Add a recipe to the session ("Start cooking")
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     const body = await request.json().catch(() => ({}));
     const slug = typeof body?.slug === 'string' ? body.slug : null;
@@ -89,7 +70,10 @@ export async function POST(request: NextRequest) {
     }
 
     const recipesCollection = await getRecipeCollection();
-    const recipe = await recipesCollection.findOne({ slug } as Filter<IRecipe>);
+    const recipe = await recipesCollection.findOne(
+      { slug } as Filter<IRecipe>,
+      { projection: { _id: 1 } }
+    );
 
     if (!recipe) {
       return NextResponse.json(
@@ -98,23 +82,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
-    }
-
     const now = new Date();
     const cookingSessionCollection = await getCookingSessionCollection();
     await cookingSessionCollection.updateOne(
-      { userId: user._id, recipeId: recipe._id },
+      { userId, recipeId: recipe._id },
       {
         $set: { updatedAt: now },
-        $setOnInsert: { userId: user._id, recipeId: recipe._id, startedAt: now },
+        $setOnInsert: { userId, recipeId: recipe._id, startedAt: now },
       },
       { upsert: true }
     );
@@ -136,30 +110,19 @@ export async function POST(request: NextRequest) {
 // DELETE /api/cooking-session?slug=x - Remove a single recipe ("Finish")
 export async function DELETE(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
-
-    if (!user) {
-      return NextResponse.json(
-        { success: false, error: 'User not found' },
-        { status: 404 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+    const userId = new ObjectId(gate.user.id);
 
     const cookingSessionCollection = await getCookingSessionCollection();
     const slug = request.nextUrl.searchParams.get('slug');
 
     if (slug) {
       const recipesCollection = await getRecipeCollection();
-      const recipe = await recipesCollection.findOne({ slug } as Filter<IRecipe>);
+      const recipe = await recipesCollection.findOne(
+        { slug } as Filter<IRecipe>,
+        { projection: { _id: 1 } }
+      );
 
       if (!recipe) {
         return NextResponse.json(
@@ -169,7 +132,7 @@ export async function DELETE(request: NextRequest) {
       }
 
       const result = await cookingSessionCollection.deleteOne({
-        userId: user._id,
+        userId,
         recipeId: recipe._id,
       });
 
@@ -181,7 +144,7 @@ export async function DELETE(request: NextRequest) {
     }
 
     const result = await cookingSessionCollection.deleteMany({
-      userId: user._id,
+      userId,
     });
 
     return NextResponse.json({

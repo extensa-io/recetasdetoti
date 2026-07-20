@@ -1,12 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { requireApproved, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
 const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || 'noreply@recetasdetoti.com';
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || 'Recetas de Toti';
+const APP_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || process.env.NEXTAUTH_URL || '').replace(/\/$/, '');
+
+// Escape user-provided strings before interpolating into HTML email bodies.
+function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// Only allow links back to our own app.
+function isAllowedRecipeUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (!APP_ORIGIN) return true; // origin not configured — fall back to protocol check
+    return parsed.origin === new URL(APP_ORIGIN).origin;
+  } catch {
+    return false;
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
+    // Require an authenticated, approved user (prevents open-relay abuse).
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+
+    // Rate limit per user: 10 shares per hour.
+    const limit = rateLimit(`share-email:${gate.user.id}`, 10, 60 * 60 * 1000);
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: 'Too many share emails. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     // Check if Brevo API key is configured
     if (!BREVO_API_KEY) {
       console.error('BREVO_API_KEY is not configured');
@@ -20,7 +58,12 @@ export async function POST(request: NextRequest) {
     const { to, recipeTitle, recipeDescription, recipeUrl } = body;
 
     // Validate required fields
-    if (!to || !recipeTitle || !recipeUrl) {
+    if (
+      typeof to !== 'string' ||
+      typeof recipeTitle !== 'string' ||
+      typeof recipeUrl !== 'string' ||
+      !to || !recipeTitle || !recipeUrl
+    ) {
       return NextResponse.json(
         { error: 'Missing required fields: to, recipeTitle, recipeUrl' },
         { status: 400 }
@@ -35,6 +78,19 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+
+    // Validate the link points back to our app.
+    if (!isAllowedRecipeUrl(recipeUrl)) {
+      return NextResponse.json(
+        { error: 'Invalid recipe URL' },
+        { status: 400 }
+      );
+    }
+
+    // Escape user-controlled content before it enters the HTML body.
+    const safeTitle = escapeHtml(recipeTitle);
+    const safeDescription = typeof recipeDescription === 'string' ? escapeHtml(recipeDescription) : '';
+    const safeUrl = escapeHtml(recipeUrl);
 
     // Prepare email content
     const subject = `Check out this recipe: ${recipeTitle}`;
@@ -119,10 +175,10 @@ export async function POST(request: NextRequest) {
           </div>
           <div class="content">
             <p>Someone thought you'd love this recipe!</p>
-            <div class="recipe-title">${recipeTitle}</div>
-            ${recipeDescription ? `<div class="recipe-description">${recipeDescription}</div>` : ''}
+            <div class="recipe-title">${safeTitle}</div>
+            ${safeDescription ? `<div class="recipe-description">${safeDescription}</div>` : ''}
             <p>Click the button below to view the full recipe:</p>
-            <a href="${recipeUrl}" class="cta-button">View Recipe</a>
+            <a href="${safeUrl}" class="cta-button">View Recipe</a>
           </div>
           <div class="footer">
             <p>This email was sent from Recetas de Toti</p>

@@ -79,6 +79,8 @@ export async function searchRecipesHybrid(
 
   // Over-fetch inside each sub-pipeline so fusion has enough candidates.
   const innerLimit = Math.max(limit * 3, 30);
+  // ANN candidate pool, capped so large `limit` values don't blow up the scan.
+  const numCandidates = Math.min(innerLimit * 10, 1000);
 
   const wildcardTerms = query
     .trim()
@@ -115,7 +117,7 @@ export async function searchRecipesHybrid(
                   index: 'recipe_vector_index',
                   path: 'embedding.vector',
                   queryVector,
-                  numCandidates: innerLimit * 10,
+                  numCandidates,
                   limit: innerLimit,
                   ...vectorFilter,
                 },

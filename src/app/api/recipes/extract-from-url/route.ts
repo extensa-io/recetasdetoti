@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireAdmin, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
+import { assertPublicUrl, safeFetch, SsrfError } from '@/lib/ssrf';
 
 function stripHtmlToText(html: string): string {
   // Remove script, style, nav, footer, header blocks entirely
@@ -40,20 +42,13 @@ function stripHtmlToText(html: string): string {
 
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication and admin
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
 
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
+    if (!rateLimit(`extract-url:${gate.user.id}`, 30, 60 * 60 * 1000).allowed) {
       return NextResponse.json(
-        { success: false, error: 'Admin access required' },
-        { status: 403 }
+        { success: false, error: 'Too many URL imports. Please try again later.' },
+        { status: 429 }
       );
     }
 
@@ -67,28 +62,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Validate URL format
+    // Validate URL format and reject internal/private targets (SSRF guard).
     let validUrl: URL;
     try {
-      validUrl = new URL(url);
-      if (!['http:', 'https:'].includes(validUrl.protocol)) {
-        throw new Error('Invalid protocol');
-      }
+      validUrl = await assertPublicUrl(url);
     } catch (error) {
+      const message = error instanceof SsrfError
+        ? error.message
+        : 'Invalid URL format. Please provide a valid http:// or https:// URL.';
       return NextResponse.json(
-        { success: false, error: 'Invalid URL format. Please provide a valid http:// or https:// URL.' },
+        { success: false, error: message },
         { status: 400 }
       );
     }
 
-    // Fetch the webpage content
+    // Fetch the webpage content (redirects re-validated by safeFetch).
     let htmlContent: string;
     try {
-      const fetchResponse = await fetch(validUrl.toString(), {
+      const fetchResponse = await safeFetch(validUrl.toString(), {
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
         },
-        signal: AbortSignal.timeout(15000), // 15 second timeout
+        timeoutMs: 15000,
       });
 
       if (!fetchResponse.ok) {

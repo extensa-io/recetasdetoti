@@ -1,20 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, requireAdmin, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
 import { generateSlug } from '@/lib/slug';
 import { buildSearchText } from '@/lib/search-text';
+import { EmbeddingService } from '@/server/services/embedding.service';
 import { ObjectId } from 'mongodb';
 
 // GET /api/recipes - List all recipes
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
 
     const recipesCollection = await getRecipeCollection();
     const recipes = await recipesCollection
@@ -34,21 +34,6 @@ export async function GET(request: NextRequest) {
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────────
-
-async function generateEmbeddings(text: string): Promise<number[]> {
-  const voyageApiKey = process.env.VOYAGE_API_KEY;
-  if (!voyageApiKey) throw new Error('VOYAGE_API_KEY not configured');
-
-  const response = await fetch('https://api.voyageai.com/v1/embeddings', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${voyageApiKey}` },
-    body: JSON.stringify({ input: text, model: 'voyage-large-2', input_type: 'document' }),
-  });
-
-  if (!response.ok) throw new Error(`Voyage AI API error: ${await response.text()}`);
-  const data = await response.json();
-  return data.data[0].embedding;
-}
 
 const SMALL_WORDS = new Set(['a','an','the','and','but','or','for','nor','on','at','to','by','in','of','up','as','is','it','its']);
 
@@ -105,13 +90,16 @@ Convert the following recipe text to this format. Use English for ALL section he
 export async function POST(request: NextRequest) {
   try {
     // 1. Auth
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
+    const { user } = gate;
+
+    // Rate limit: recipe creation runs 4-5 Claude calls + a Voyage call.
+    if (!rateLimit(`recipe-create:${user.id}`, 30, 60 * 60 * 1000).allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many recipe imports. Please try again later.' },
+        { status: 429 }
+      );
     }
 
     // 2. Parse body
@@ -357,7 +345,8 @@ ${formattedContent}`,
 
     // 7. Generate embeddings + searchText
     const embeddingText = `${metadata.title}\n${formattedContent}`;
-    const embedding = await generateEmbeddings(embeddingText);
+    const embeddingService = new EmbeddingService();
+    const { embedding } = await embeddingService.generateRecipeEmbedding(embeddingText);
     const searchText = buildSearchText(metadata.title, formattedContent);
 
     // 8. Build recipe document (slug assigned in insert loop below)
@@ -373,8 +362,8 @@ ${formattedContent}`,
       prepTime: metadata.prepTime || null,
       cookTime: metadata.cookTime || null,
       searchText,
-      embedding: { vector: embedding, model: 'voyage-large-2', createdAt: new Date() },
-      createdBy: new ObjectId((session.user as any).id),
+      embedding: { vector: embedding, model: embeddingService.getModel(), createdAt: new Date() },
+      createdBy: new ObjectId(user.id),
       createdAt: new Date(),
       updatedAt: new Date(),
     };

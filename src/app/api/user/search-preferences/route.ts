@@ -1,19 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, isDenied } from '@/lib/api-guard';
 import { getUserCollection } from '@/server/models/user.model';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
 
     const usersCollection = await getUserCollection();
-    const user = await usersCollection.findOne({ email: session.user.email });
+    const user = await usersCollection.findOne(
+      { email: gate.user.email },
+      { projection: { searchPreferences: 1 } }
+    );
 
     if (!user) {
       return NextResponse.json(
@@ -41,24 +39,26 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
 
     const body = await request.json();
     const { autoSelectTopResult } = body;
 
+    if (typeof autoSelectTopResult !== 'boolean') {
+      return NextResponse.json(
+        { success: false, error: 'autoSelectTopResult must be a boolean' },
+        { status: 400 }
+      );
+    }
+
     const usersCollection = await getUserCollection();
     const result = await usersCollection.findOneAndUpdate(
-      { email: session.user.email },
+      { email: gate.user.email },
       {
         $set: {
           searchPreferences: {
-            autoSelectTopResult: autoSelectTopResult ?? false,
+            autoSelectTopResult,
           },
           updatedAt: new Date(),
         },

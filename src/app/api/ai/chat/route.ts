@@ -1,45 +1,55 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireApproved, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { generateRecipeResponse } from '@/lib/anthropic';
-import { getDb } from '@/lib/mongodb';
-import { Recipe } from '@/types';
+import { getRecipeCollection } from '@/server/models/recipe.model';
+
+const MAX_MESSAGE_LENGTH = 2000;
 
 export async function POST(request: NextRequest) {
   try {
-    // Check authentication
-    const session = await auth();
-    if (!session) {
+    const gate = await requireApproved();
+    if (isDenied(gate)) return gate.response;
+
+    // Rate limit AI calls: 20 per minute per user (denial-of-wallet guard).
+    if (!rateLimit(`ai-chat:${gate.user.id}`, 20, 60 * 1000).allowed) {
       return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
+        { success: false, error: 'Too many requests. Please slow down.' },
+        { status: 429 }
       );
     }
 
     const { message, includeContext = true } = await request.json();
 
-    if (!message) {
+    if (!message || typeof message !== 'string') {
       return NextResponse.json(
         { success: false, error: 'Message is required' },
         { status: 400 }
       );
     }
+    if (message.length > MAX_MESSAGE_LENGTH) {
+      return NextResponse.json(
+        { success: false, error: 'Message is too long' },
+        { status: 400 }
+      );
+    }
 
     let context = '';
-    
+
     if (includeContext) {
-      // Search for relevant recipes to provide context
-      const db = await getDb();
-      const recipes = db.collection<Recipe>('recipes');
-      
-      // Simple text search for context (in production, you'd use vector similarity)
+      // Full-text search for relevant recipes to ground the response.
+      const recipes = await getRecipeCollection();
       const relevantRecipes = await recipes
-        .find({ $text: { $search: message } })
+        .find(
+          { $text: { $search: message } },
+          { projection: { title: 1, content: 1 } }
+        )
         .limit(3)
         .toArray();
 
       if (relevantRecipes.length > 0) {
         context = relevantRecipes
-          .map(recipe => `Recipe: ${recipe.title}\nIngredients: ${recipe.ingredients.join(', ')}\nInstructions: ${recipe.instructions.join(' ')}`)
+          .map((recipe) => `Recipe: ${recipe.title}\n${recipe.content}`)
           .join('\n\n');
       }
     }

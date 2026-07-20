@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { auth } from '@/auth';
+import { requireAdmin, isDenied } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES, detectLanguageFromContent } from '@/lib/bilingual';
 import { Filter } from 'mongodb';
@@ -12,15 +12,8 @@ interface RouteContext {
 // POST /api/recipes/[slug]/bilingual - Generate (or regenerate) bilingual data for a recipe
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
-    const session = await auth();
-    if (!session?.user?.email) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
-    if (!isAdmin) {
-      return NextResponse.json({ success: false, error: 'Admin access required' }, { status: 403 });
-    }
+    const gate = await requireAdmin();
+    if (isDenied(gate)) return gate.response;
 
     const { slug } = await context.params;
 

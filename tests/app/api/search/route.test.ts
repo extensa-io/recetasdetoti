@@ -27,7 +27,9 @@ const makeRequest = (params: Record<string, string> = {}) => {
   return new NextRequest(url);
 };
 
-const fakeSession = { user: { id: '1', email: 'test@example.com' } };
+const fakeSession = {
+  user: { id: '1', email: 'test@example.com', authorization: { isApproved: true, isAdmin: false } },
+};
 const fakeEmbedding = { embedding: [0.1, 0.2, 0.3], tokens: 3 };
 const fakeResults = [
   { title: 'Pasta al Pomodoro', slug: 'pasta_al_pomodoro', score: 0.9 },
@@ -258,7 +260,7 @@ describe('GET /api/search', () => {
     expect(res.status).toBe(503);
   });
 
-  it('returns 500 with the actual error message on unexpected errors', async () => {
+  it('returns 500 with a generic error message on unexpected errors', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -268,7 +270,8 @@ describe('GET /api/search', () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.success).toBe(false);
-    expect(body.error).toBe('unexpected db failure');
+    // Internal error details are not leaked to the client.
+    expect(body.error).toBe('Search failed. Please try again.');
     spy.mockRestore();
   });
 });
