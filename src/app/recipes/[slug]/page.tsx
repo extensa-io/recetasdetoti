@@ -41,11 +41,14 @@ export default async function RecipePage({ params }: RecipePageProps) {
     );
   }
 
-  // Convert recipe to plain object (remove MongoDB ObjectId)
+  // Convert to a plain object for the Client Component: stringify ObjectId
+  // fields and drop the embedding vector (unused on the client, and large).
+  const { embedding, ...recipeRest } = recipe;
   const recipeData = {
-    ...recipe,
+    ...recipeRest,
     _id: recipe._id?.toString(),
-  } as IRecipe & { _id: string };
+    createdBy: recipe.createdBy?.toString(),
+  } as unknown as IRecipe & { _id: string };
 
   return (
     <div className={styles.container}>
