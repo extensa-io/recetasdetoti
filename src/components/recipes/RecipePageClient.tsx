@@ -4,6 +4,7 @@ import { useState, useCallback } from 'react';
 import { RecipeContent } from './RecipeContent';
 import { BilingualRecipeContent } from './BilingualRecipeContent';
 import { ResetProgressButton } from './ResetProgressButton';
+import { StartCookingButton } from './StartCookingButton';
 import { RecipeMenu } from './RecipeMenu';
 import { CookingHistory } from './CookingHistory';
 import type { IRecipe } from '@/server/models/recipe.model';
@@ -50,6 +51,7 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
               )}
             </div>
             <div className={styles.metaRight}>
+              <StartCookingButton slug={recipe.slug} />
               <RecipeMenu
                 recipeSlug={recipe.slug}
                 recipeTitle={recipe.title}
@@ -100,6 +102,7 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
             )}
           </div>
           <div className={styles.metaRight}>
+            <StartCookingButton slug={recipe.slug} />
             <ResetProgressButton
               slug={recipe.slug}
               hasProgress={hasProgress}

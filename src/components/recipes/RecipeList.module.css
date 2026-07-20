@@ -25,6 +25,28 @@
   background: #fff9f4;
 }
 
+.listItem.cooking {
+  border-color: var(--olive, #5a6b2a);
+  background: #f3f6ec;
+}
+
+.listItem.cooking:hover {
+  border-color: var(--olive, #5a6b2a);
+  background: #eef3e6;
+}
+
+.cookingBadge {
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--olive, #5a6b2a);
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-family: var(--font-crimson), Georgia, serif;
+}
+
 .link {
   display: flex;
   align-items: center;

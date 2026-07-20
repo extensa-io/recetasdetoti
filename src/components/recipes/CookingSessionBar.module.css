@@ -1,0 +1,143 @@
+.bar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: #fffdf8;
+  border-top: 1px solid var(--rule, #d4c5a9);
+  box-shadow: 0 -2px 10px rgba(26, 18, 8, 0.08);
+  padding-bottom: calc(0.6rem + env(safe-area-inset-bottom, 0px));
+}
+
+.label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-shrink: 0;
+  color: var(--tomato, #c0392b);
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.chips {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  padding: 0.15rem 0;
+}
+
+.chips::-webkit-scrollbar {
+  height: 4px;
+}
+
+.chips::-webkit-scrollbar-thumb {
+  background: var(--rule, #d4c5a9);
+  border-radius: 2px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 220px;
+  background: var(--cream, #faf6ef);
+  border: 1px solid var(--rule, #d4c5a9);
+  border-radius: 999px;
+  transition: all 0.15s ease;
+}
+
+.chip:hover {
+  border-color: var(--tomato, #c0392b);
+}
+
+.chip.active {
+  background: var(--tomato, #c0392b);
+  border-color: var(--tomato, #c0392b);
+}
+
+.chipLink {
+  display: block;
+  max-width: 170px;
+  padding: 0.35rem 0.35rem 0.35rem 0.85rem;
+  color: var(--ink, #1a1208);
+  text-decoration: none;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.9rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chip.active .chipLink {
+  color: #fff;
+}
+
+.remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: 0.2rem;
+  border: none;
+  background: transparent;
+  color: #7a6a52;
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 50%;
+}
+
+.remove:hover {
+  color: var(--tomato, #c0392b);
+}
+
+.chip.active .remove {
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.chip.active .remove:hover {
+  color: #fff;
+}
+
+.clear {
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  color: #7a6a52;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.8rem;
+  font-style: italic;
+  cursor: pointer;
+  padding: 0.3rem 0.4rem;
+}
+
+.clear:hover {
+  color: var(--tomato, #c0392b);
+  text-decoration: underline;
+}
+
+@media (max-width: 480px) {
+  .label span,
+  .label {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .label svg {
+    width: 18px;
+    height: 18px;
+  }
+}

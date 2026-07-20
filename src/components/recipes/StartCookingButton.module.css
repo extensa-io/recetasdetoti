@@ -1,0 +1,38 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.875rem;
+  background: var(--olive, #5a6b2a);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.button:hover:not(:disabled) {
+  background: #4a591f;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.button.active {
+  background: #fffdf8;
+  color: var(--olive, #5a6b2a);
+  border: 1px solid var(--olive, #5a6b2a);
+}
+
+.button.active:hover:not(:disabled) {
+  background: var(--cream, #faf6ef);
+}

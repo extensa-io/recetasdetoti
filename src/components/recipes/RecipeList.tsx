@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { useCookingSession } from './CookingSessionProvider';
 import styles from './RecipeList.module.css';
 
 interface Recipe {
@@ -21,11 +22,23 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
   const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { sessions } = useCookingSession();
+
+  // When a search is active we render its results verbatim (relevance-ranked);
+  // for the full browse list we pin active cooking-session recipes to the top.
+  const isSearchActive = providedRecipes !== null && providedRecipes !== undefined;
 
   // Use provided recipes if available, otherwise use fetched recipes
-  const recipes = providedRecipes !== null && providedRecipes !== undefined
-    ? providedRecipes
-    : fetchedRecipes;
+  const recipes = isSearchActive ? providedRecipes : fetchedRecipes;
+
+  const sessionOrder = new Map(sessions.map((s, i) => [s.slug, i]));
+  const displayRecipes = isSearchActive
+    ? recipes
+    : [...recipes].sort((a, b) => {
+        const ai = sessionOrder.has(a.slug) ? sessionOrder.get(a.slug)! : Infinity;
+        const bi = sessionOrder.has(b.slug) ? sessionOrder.get(b.slug)! : Infinity;
+        return ai - bi;
+      });
 
   useEffect(() => {
     // Only fetch if no recipes are provided
@@ -82,16 +95,23 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
   return (
     <div className={styles.recipeList}>
       <ul className={styles.list}>
-        {recipes.map((recipe) => (
-          <li key={recipe._id} className={styles.listItem}>
-            <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
-              <span className={styles.title}>{recipe.title}</span>
-              {recipe.cuisine && (
-                <span className={styles.cuisine}>{recipe.cuisine}</span>
-              )}
-            </Link>
-          </li>
-        ))}
+        {displayRecipes.map((recipe) => {
+          const inSession = sessionOrder.has(recipe.slug);
+          return (
+            <li
+              key={recipe._id}
+              className={`${styles.listItem} ${inSession ? styles.cooking : ''}`}
+            >
+              <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
+                <span className={styles.title}>{recipe.title}</span>
+                {inSession && <span className={styles.cookingBadge}>cooking</span>}
+                {recipe.cuisine && (
+                  <span className={styles.cuisine}>{recipe.cuisine}</span>
+                )}
+              </Link>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Crimson_Pro } from 'next/font/google';
 import { AuthProvider } from '@/components/auth/AuthProvider';
+import { CookingSessionProvider } from '@/components/recipes/CookingSessionProvider';
+import { CookingSessionBar } from '@/components/recipes/CookingSessionBar';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +55,12 @@ export default function RootLayout({
   return (
     <html lang="es" className={`${playfair.variable} ${crimson.variable}`}>
       <body>
-        <AuthProvider>{children}</AuthProvider>
+        <AuthProvider>
+          <CookingSessionProvider>
+            {children}
+            <CookingSessionBar />
+          </CookingSessionProvider>
+        </AuthProvider>
       </body>
     </html>
   );

@@ -19,6 +19,11 @@
     background: var(--cream);
   }
 
+  /* Reserve space for the fixed cooking-session bar when it is visible */
+  body.has-cooking-bar {
+    padding-bottom: 4.5rem;
+  }
+
   body {
     background: var(--cream);
     color: var(--ink);
