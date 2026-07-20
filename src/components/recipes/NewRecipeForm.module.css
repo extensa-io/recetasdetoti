@@ -138,6 +138,18 @@
   object-fit: cover;
 }
 
+.pdfPreview {
+  position: relative;
+  border-radius: 8px;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #E34234;
+}
+
 .removeImageButton {
   position: absolute;
   top: 0.5rem;

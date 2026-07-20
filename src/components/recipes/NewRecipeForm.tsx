@@ -13,6 +13,14 @@ interface ImageData {
   mediaType: string;
 }
 
+interface PdfData {
+  file: File;
+  data: string;
+}
+
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB per image
+const MAX_PDF_SIZE = 32 * 1024 * 1024; // 32MB — Anthropic PDF limit
+
 export function NewRecipeForm() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -21,6 +29,7 @@ export function NewRecipeForm() {
   const [recipeText, setRecipeText] = useState('');
   const [recipeUrl, setRecipeUrl] = useState('');
   const [images, setImages] = useState<ImageData[]>([]);
+  const [pdf, setPdf] = useState<PdfData | null>(null);
   const [extractedText, setExtractedText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -30,6 +39,15 @@ export function NewRecipeForm() {
     setInputMode(mode);
     setError(null);
     setExtractedText('');
+  };
+
+  const clearFiles = () => {
+    images.forEach(img => URL.revokeObjectURL(img.preview));
+    setImages([]);
+    setPdf(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
   };
 
   const convertToBase64 = (file: File): Promise<string> => {
@@ -46,29 +64,58 @@ export function NewRecipeForm() {
     });
   };
 
-  const handleImageSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    if (files.length > 5) {
-      setError('Maximum 5 images allowed');
+    setError(null);
+    setExtractedText('');
+
+    const fileArray = Array.from(files);
+    const pdfFile = fileArray.find(f => f.type === 'application/pdf');
+
+    // A single PDF and images are mutually exclusive.
+    if (pdfFile) {
+      if (fileArray.length > 1) {
+        setError('Upload a single PDF on its own, or upload images (not both)');
+        e.target.value = '';
+        return;
+      }
+      if (pdfFile.size > MAX_PDF_SIZE) {
+        setError(`${pdfFile.name} is too large. Maximum PDF size is 32MB`);
+        e.target.value = '';
+        return;
+      }
+      try {
+        const base64Data = await convertToBase64(pdfFile);
+        // Selecting a PDF replaces any previously chosen images.
+        images.forEach(img => URL.revokeObjectURL(img.preview));
+        setImages([]);
+        setPdf({ file: pdfFile, data: base64Data });
+      } catch (err) {
+        console.error('Error processing PDF:', err);
+        setError(`Failed to process ${pdfFile.name}`);
+      }
       return;
     }
 
-    setError(null);
+    if (fileArray.length > 5) {
+      setError('Maximum 5 images allowed');
+      e.target.value = '';
+      return;
+    }
+
     const imageDataArray: ImageData[] = [];
 
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-
+    for (const file of fileArray) {
       // Validate file type
       if (!file.type.startsWith('image/')) {
-        setError(`${file.name} is not an image file`);
+        setError(`${file.name} is not an image or PDF file`);
         continue;
       }
 
       // Validate file size (max 10MB per image)
-      if (file.size > 10 * 1024 * 1024) {
+      if (file.size > MAX_IMAGE_SIZE) {
         setError(`${file.name} is too large. Maximum size is 10MB`);
         continue;
       }
@@ -89,6 +136,8 @@ export function NewRecipeForm() {
       }
     }
 
+    // Selecting images replaces any previously chosen PDF.
+    setPdf(null);
     setImages(imageDataArray);
   };
 
@@ -103,42 +152,56 @@ export function NewRecipeForm() {
     }
   };
 
+  const handleRemovePdf = () => {
+    setPdf(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
   const handleExtractText = async () => {
-    if (images.length === 0) {
-      setError('Please select at least one image');
+    if (images.length === 0 && !pdf) {
+      setError('Please select at least one image or a PDF');
       return;
     }
+
+    const isPdf = !!pdf;
+    const sourceLabel = isPdf ? 'PDF' : 'images';
 
     setIsExtracting(true);
     setError(null);
     setExtractedText('');
 
     try {
+      const requestBody = isPdf
+        ? { pdf: { data: pdf!.data, mediaType: 'application/pdf' } }
+        : {
+            images: images.map(img => ({
+              data: img.data,
+              mediaType: img.mediaType,
+            })),
+          };
+
       const response = await fetch('/api/recipes/extract-from-image', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          images: images.map(img => ({
-            data: img.data,
-            mediaType: img.mediaType,
-          })),
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || 'Failed to extract text from images');
+        throw new Error(data.error || `Failed to extract text from ${sourceLabel}`);
       }
 
       if (data.success && data.data.extractedText) {
         setExtractedText(data.data.extractedText);
       } else {
-        throw new Error('No text extracted from images');
+        throw new Error(`No text extracted from ${sourceLabel}`);
       }
     } catch (err) {
       console.error('Error extracting text:', err);
-      setError(err instanceof Error ? err.message : 'Failed to extract text from images. Please try again.');
+      setError(err instanceof Error ? err.message : `Failed to extract text from ${sourceLabel}. Please try again.`);
     } finally {
       setIsExtracting(false);
     }
@@ -264,7 +327,7 @@ export function NewRecipeForm() {
             <circle cx="8.5" cy="8.5" r="1.5"></circle>
             <polyline points="21 15 16 10 5 21"></polyline>
           </svg>
-          Upload Images
+          Upload Files
         </button>
         <button
           type="button"
@@ -302,9 +365,9 @@ export function NewRecipeForm() {
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp"
+              accept="image/jpeg,image/png,image/gif,image/webp,application/pdf"
               multiple
-              onChange={handleImageSelect}
+              onChange={handleFileSelect}
               className={styles.fileInput}
               id="recipeImages"
               disabled={isExtracting || isSubmitting}
@@ -315,10 +378,34 @@ export function NewRecipeForm() {
                 <polyline points="17 8 12 3 7 8"></polyline>
                 <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
-              <span>Choose Images</span>
-              <span className={styles.fileInputHint}>JPG, PNG, GIF, WebP (max 5 images, 10MB each)</span>
+              <span>Choose Images or PDF</span>
+              <span className={styles.fileInputHint}>JPG, PNG, GIF, WebP (max 5 images, 10MB each) or a single PDF (max 32MB)</span>
             </label>
           </div>
+
+          {/* PDF Preview */}
+          {pdf && (
+            <div className={styles.imagePreviews}>
+              <div className={styles.pdfPreview}>
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                  <polyline points="14 2 14 8 20 8"></polyline>
+                </svg>
+                <button
+                  type="button"
+                  onClick={handleRemovePdf}
+                  className={styles.removeImageButton}
+                  disabled={isExtracting || isSubmitting}
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                  </svg>
+                </button>
+                <span className={styles.imageFileName}>{pdf.file.name}</span>
+              </div>
+            </div>
+          )}
 
           {/* Image Previews */}
           {images.length > 0 && (
@@ -344,7 +431,7 @@ export function NewRecipeForm() {
           )}
 
           {/* Extract Button */}
-          {images.length > 0 && !extractedText && (
+          {(images.length > 0 || pdf) && !extractedText && (
             <div className={styles.extractSection}>
               <button
                 type="button"
@@ -374,7 +461,9 @@ export function NewRecipeForm() {
                       <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
                       <circle cx="12" cy="12" r="3"></circle>
                     </svg>
-                    Extract Recipe from {images.length} Image{images.length > 1 ? 's' : ''}
+                    {pdf
+                      ? 'Extract Recipe from PDF'
+                      : `Extract Recipe from ${images.length} Image${images.length > 1 ? 's' : ''}`}
                   </>
                 )}
               </button>
