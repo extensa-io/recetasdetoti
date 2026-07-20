@@ -1,0 +1,127 @@
+.wrapper {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.header {
+  margin-bottom: 1.5rem;
+}
+
+.title {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 2.25rem;
+  font-weight: 700;
+  color: var(--ink, #1a1208);
+  margin-bottom: 0.5rem;
+  line-height: 1.15;
+}
+
+.subtitle {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1.05rem;
+  color: #7a6a52;
+}
+
+.state {
+  padding: 2rem;
+  text-align: center;
+  color: #7a6a52;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1.05rem;
+}
+
+/* Mirrors the recipe page ingredients area (RecipeContent.module.css). */
+.ingredientsBox {
+  border: 1px solid var(--rule, #d4c5a9);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.ingredientItem {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 1rem;
+  background: var(--it-bg, #f5ede0);
+  border-bottom: 1px solid var(--rule, #d4c5a9);
+  transition: background 0.15s, opacity 0.15s;
+  user-select: none;
+}
+
+.ingredientItem:last-child {
+  border-bottom: none;
+}
+
+.ingredientItem:hover {
+  background: #ede0cc;
+}
+
+.ingredientItem.checked {
+  opacity: 0.45;
+}
+
+.ingredientItem label {
+  cursor: pointer;
+  flex: 1;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.4;
+  transition: all 0.2s;
+}
+
+.ingredientItem label.checked {
+  text-decoration: line-through;
+  text-decoration-color: var(--tomato, #c0392b);
+}
+
+.amount {
+  font-weight: 700;
+  color: var(--ink, #1a1208);
+}
+
+.checkbox {
+  width: 1.1rem;
+  height: 1.1rem;
+  cursor: pointer;
+  accent-color: var(--tomato, #c0392b);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .wrapper {
+    padding: 1.5rem;
+  }
+
+  .title {
+    font-size: 1.875rem;
+  }
+
+  .ingredientItem {
+    padding: 0.55rem 0.75rem;
+    gap: 0.6rem;
+  }
+
+  .ingredientItem label {
+    font-size: 1.125rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .wrapper {
+    padding: 1rem;
+  }
+
+  .title {
+    font-size: 1.625rem;
+  }
+
+  .ingredientItem {
+    padding: 0.5rem 0.625rem;
+    gap: 0.5rem;
+  }
+
+  .ingredientItem label {
+    font-size: 1.15rem;
+  }
+}

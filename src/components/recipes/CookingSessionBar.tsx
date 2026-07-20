@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCookingSession } from './CookingSessionProvider';
@@ -9,6 +9,7 @@ import styles from './CookingSessionBar.module.css';
 export function CookingSessionBar() {
   const { sessions, stopCooking, clearAll } = useCookingSession();
   const pathname = usePathname();
+  const [confirmingClear, setConfirmingClear] = useState(false);
 
   // Reserve space so the fixed bar never hides page content.
   useEffect(() => {
@@ -78,14 +79,77 @@ export function CookingSessionBar() {
         })}
       </div>
 
+      <Link
+        href="/cooking/ingredients"
+        className={styles.ingredients}
+        aria-label="View consolidated ingredients"
+      >
+        <svg
+          width="15"
+          height="15"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <path d="M16 10a4 4 0 0 1-8 0" />
+        </svg>
+        Ingredients
+      </Link>
+
       <button
         type="button"
         className={styles.clear}
-        onClick={clearAll}
+        onClick={() => setConfirmingClear(true)}
         aria-label="Clear cooking session"
       >
         Clear
       </button>
+
+      {confirmingClear && (
+        <div
+          className={styles.modalOverlay}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clear-session-title"
+          onClick={() => setConfirmingClear(false)}
+        >
+          <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
+            <h2 id="clear-session-title" className={styles.modalTitle}>
+              Clear cooking session?
+            </h2>
+            <p className={styles.modalText}>
+              This removes all {sessions.length}{' '}
+              {sessions.length === 1 ? 'recipe' : 'recipes'} from the cooking
+              bar. This cannot be undone.
+            </p>
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.modalCancel}
+                onClick={() => setConfirmingClear(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className={styles.modalConfirm}
+                onClick={() => {
+                  setConfirmingClear(false);
+                  void clearAll();
+                }}
+              >
+                Clear all
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

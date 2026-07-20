@@ -112,6 +112,29 @@
   color: #fff;
 }
 
+.ingredients {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+  background: #568203;
+  color: #fff;
+  border: 1px solid #568203;
+  border-radius: 999px;
+  padding: 0.4rem 0.85rem;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ingredients:hover {
+  background: #456a02;
+  border-color: #456a02;
+}
+
 .clear {
   flex-shrink: 0;
   border: none;
@@ -129,6 +152,80 @@
   text-decoration: underline;
 }
 
+/* ── Clear confirmation modal ───────────────────────────────────────────── */
+.modalOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgba(26, 18, 8, 0.45);
+}
+
+.modal {
+  width: 100%;
+  max-width: 380px;
+  background: #fffdf8;
+  border: 1px solid var(--rule, #d4c5a9);
+  border-radius: 10px;
+  padding: 1.5rem;
+  box-shadow: 0 10px 40px rgba(26, 18, 8, 0.25);
+}
+
+.modalTitle {
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--ink, #1a1208);
+  margin: 0 0 0.5rem;
+}
+
+.modalText {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  color: #5a4a32;
+  margin: 0 0 1.25rem;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+.modalCancel,
+.modalConfirm {
+  border: none;
+  border-radius: 6px;
+  padding: 0.55rem 1.1rem;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.modalCancel {
+  background: #f3efe6;
+  color: #5a4a32;
+}
+
+.modalCancel:hover {
+  background: #e8e1d3;
+}
+
+.modalConfirm {
+  background: var(--tomato, #c0392b);
+  color: #fff;
+}
+
+.modalConfirm:hover {
+  background: #922b21;
+}
+
 @media (max-width: 480px) {
   .label span,
   .label {
@@ -139,5 +236,10 @@
   .label svg {
     width: 18px;
     height: 18px;
+  }
+
+  .ingredients {
+    padding: 0.4rem 0.7rem;
+    font-size: 0.8rem;
   }
 }

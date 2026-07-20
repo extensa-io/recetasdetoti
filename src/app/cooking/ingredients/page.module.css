@@ -1,0 +1,22 @@
+.container {
+  min-height: 100vh;
+  background: var(--cream, #faf6ef);
+}
+
+.nav {
+  background: var(--cream, #faf6ef);
+  padding: 1rem 2rem;
+  border-bottom: 1px solid var(--rule, #d4c5a9);
+}
+
+.backLink {
+  color: var(--tomato, #c0392b);
+  text-decoration: none;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 0.95rem;
+  transition: color 0.2s;
+}
+
+.backLink:hover {
+  color: #922b21;
+}
