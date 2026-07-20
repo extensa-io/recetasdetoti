@@ -3,6 +3,7 @@ import { Playfair_Display, Crimson_Pro } from 'next/font/google';
 import { AuthProvider } from '@/components/auth/AuthProvider';
 import { CookingSessionProvider } from '@/components/recipes/CookingSessionProvider';
 import { CookingSessionBar } from '@/components/recipes/CookingSessionBar';
+import { ServiceWorkerRegistrar } from '@/components/ServiceWorkerRegistrar';
 import './globals.css';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
+  themeColor: '#E34234',
 };
 
 export const metadata: Metadata = {
@@ -60,6 +62,7 @@ export default function RootLayout({
             {children}
             <CookingSessionBar />
           </CookingSessionProvider>
+          <ServiceWorkerRegistrar />
         </AuthProvider>
       </body>
     </html>

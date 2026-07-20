@@ -11,6 +11,7 @@ This file provides guidance to Claude Code when working with this repository.
 - Per-user cooking progress tracking and cooking history
 - Recipe sharing via WhatsApp, link copy, or email (Brevo)
 - Google OAuth with admin-approval access control
+- Installable as a PWA and packaged as an Android app (TWA) — see Android App below
 
 ## Tech Stack
 
@@ -225,4 +226,17 @@ MongoDB image is `mongodb-atlas-local` — required to run Atlas Search indexes 
 
 ## Deployment
 
-Deployed on Vercel (region: `iad1`). Requires MongoDB Atlas (not Atlas Local) in production with both Atlas Search indexes created via `scripts/create-atlas-indexes.ts`.
+Deployed on Vercel (region: `iad1`) at `https://www.recetasdetoti.com`. Requires MongoDB Atlas (not Atlas Local) in production with both Atlas Search indexes created via `scripts/create-atlas-indexes.ts`.
+
+## Android App (PWA / TWA)
+
+The app is an installable PWA that is packaged for Android as a **Trusted Web Activity (TWA)** — a full-screen Chrome container wrapping the live deployed site, not an embedded WebView. Because it uses real Chrome, Google OAuth works (embedded WebViews are blocked by Google) and the recipe-image file input opens the native camera. App changes ship by deploying to Vercel; no rebuild/re-release is needed for content or feature updates.
+
+PWA layer (in this repo):
+- `src/app/manifest.ts` — web app manifest served at `/manifest.webmanifest` (relative `start_url`/`scope`, `display: standalone`)
+- `public/sw.js` — minimal service worker; caches only the static icons and **never** caches navigations, API responses, or authenticated content (the app is `force-dynamic`)
+- `src/components/ServiceWorkerRegistrar.tsx` — registers the SW in production only; mounted in `layout.tsx`
+- `public/icon-192.png`, `icon-512.png`, `icon-maskable-512.png` — PWA icons generated from `public/favicon.svg`
+- `public/.well-known/assetlinks.json` — Digital Asset Links; package name `com.recetasdetoti.app`, SHA-256 fingerprint filled in after the TWA is signed
+
+The APK is built outside the repo with Bubblewrap (`@bubblewrap/cli`, JDK 17). Full build/sign/sideload steps are in `docs/ANDROID_APP.md`.

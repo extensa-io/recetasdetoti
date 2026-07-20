@@ -12,6 +12,7 @@ AI-powered recipe management application, featuring full-text search, semantic s
 - **User Authentication**: Secure Google OAuth authentication
 - **Admin Features**: Create and manage recipes (admin-only)
 - **Responsive Design**: Mobile-first design that works on all devices
+- **Installable App**: PWA installable from the browser and packaged as an Android app (TWA)
 
 ## Tech Stack
 
@@ -105,6 +106,16 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed instructions on deploying to V
 3. Add environment variables in Vercel dashboard
 4. Deploy!
 
+## Android App
+
+The app is an installable PWA and can be packaged as an Android app using a
+**Trusted Web Activity (TWA)**, which wraps the live site (https://www.recetasdetoti.com)
+in a full-screen Chrome container. Google OAuth and the native camera both work, and
+deploying to Vercel updates the app automatically.
+
+See [docs/ANDROID_APP.md](./docs/ANDROID_APP.md) for the full build, signing, and
+sideload instructions.
+
 ## Project Structure
 
 ```
@@ -119,7 +130,8 @@ recetasdetoti/
 │   ├── server/           # Server-side code (models, services)
 │   └── types/            # TypeScript type definitions
 ├── scripts/              # Utility scripts
-├── public/               # Static assets
+├── public/               # Static assets (PWA manifest icons, sw.js, assetlinks.json)
+├── docs/                 # Guides (ANDROID_APP.md, ATLAS_SEARCH.md)
 ├── DEPLOYMENT.md         # Deployment guide
 └── CLAUDE.md             # AI assistant instructions
 ```
