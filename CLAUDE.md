@@ -46,6 +46,7 @@ npm run test:coverage
 npm run import-recipes   # bulk import from assets/md/*.md
 npm run reembed-recipes  # re-embed all recipes + rebuild vector index (--dry-run to preview)
 npm run eval-search      # relevance metrics on a labelled query set (--baseline, --verbose)
+npm run search-stats     # what real searches did: CTR, failed queries (--days N)
 npm run clear-recipes    # delete all recipes
 npm run setup-admin      # approve + set admin for nestor.daza@gmail.com
 
@@ -119,6 +120,7 @@ All routes under `src/app/api/`. All except `/api/health` require an authenticat
 | `/api/recipes/[slug]/progress` | GET/POST/DELETE | Any | Manage ingredient/step progress |
 | `/api/recipes/extract-from-image` | POST | Admin | Claude Vision extracts recipe text from 1–5 images |
 | `/api/recipes/extract-from-url` | POST | Admin | Fetch URL, strip HTML, extract recipe text via Claude |
+| `/api/search/click` | POST | Any | Attribute a result click to a logged search |
 | `/api/search` | GET | Any | Hybrid search + rerank (`?q=`, `cuisine=`, `difficulty=`, `limit=`); returns `results` (strong) + `weakResults` |
 | `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
 | `/api/share/email` | POST | Any | Send recipe share email via Brevo (HTML-escaped, URL must be same-origin, rate-limited) |
@@ -185,6 +187,36 @@ npm run eval-search              # 32 labelled queries, current pipeline
 npm run eval-search -- --baseline  # without $rerank, for comparison
 npm run eval-search -- --verbose   # per-query results
 ```
+
+The harness labels are hand-written, so treat `forbidden` and `no-answer` as hard
+gates and `false-strong` as soft signal. Real usage is the better source: see
+Search Logging below.
+
+### Search Logging
+
+`GET /api/search` writes an `ISearchLog` per search recording the query, filters,
+`responseTime`, `reranked`, `strongCount`, and the full ranking that was shown
+(slug, position, score, strong). It returns the log's id as `searchId`, and
+clicking a result posts to `/api/search/click` to attach `{recipeId, position}` to
+that log. Clicks use `fetch(..., { keepalive: true })` because the browser would
+otherwise cancel the request during navigation, and `autoSelectTopResult` logs a
+position-1 click since auto-navigation is still a choice of result.
+
+Both paths are non-blocking by design: `logSearch()` and `recordSearchClick()`
+never throw, and an unparseable session id degrades logging rather than failing
+the search. Clicks are scoped by `userId` so one user cannot append to another's
+log.
+
+```bash
+npm run search-stats            # last 30 days
+npm run search-stats -- --days 7
+```
+
+The two sections worth acting on: **no confident answer** lists queries that
+returned zero strong matches (a missing recipe, or a retrieval failure worth
+adding to `eval-search.ts`), and **clicked a weak result** means the reranker
+demoted something the user actually wanted, i.e. `STRONG_MATCH_THRESHOLD` is too
+high for that query.
 
 ### Embeddings
 

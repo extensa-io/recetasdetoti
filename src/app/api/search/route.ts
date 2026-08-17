@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { ObjectId } from 'mongodb';
 import { requireApproved, isDenied } from '@/lib/api-guard';
+import { logSearch } from '@/server/models/search-log.model';
 import { rateLimit } from '@/lib/rate-limit';
 import { searchRecipesHybrid } from '@/server/models/recipe.model';
 import { EmbeddingService } from '@/server/services/embedding.service';
@@ -69,6 +71,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const startedAt = Date.now();
     const queryVector = await getQueryEmbedding(query);
 
     const { results, reranked } = await searchRecipesHybrid(query, queryVector, {
@@ -76,6 +79,7 @@ export async function GET(request: NextRequest) {
       difficulty,
       limit,
     });
+    const responseTime = Date.now() - startedAt;
 
     // Split on relevance so the UI can present weak matches as "possibly
     // related" instead of showing noise as an authoritative result. When the
@@ -84,6 +88,30 @@ export async function GET(request: NextRequest) {
     const strong = results.filter((r) => r.strong);
     const weak = results.filter((r) => !r.strong);
 
+    // Log the search and what it showed. `searchId` goes back to the client so a
+    // click can be attributed to this exact ranking. logSearch never throws.
+    // Guard the id: an unparseable session id must degrade logging, not break
+    // search by throwing out of the handler.
+    const userId = ObjectId.isValid(gate.user.id) ? new ObjectId(gate.user.id) : undefined;
+
+    const searchId = await logSearch({
+      ...(userId ? { userId } : {}),
+      query,
+      searchType: 'hybrid',
+      resultsCount: results.length,
+      reranked,
+      strongCount: strong.length,
+      responseTime,
+      ...(cuisine || difficulty ? { filters: { cuisine, difficulty } } : {}),
+      results: results.map((r, index) => ({
+        recipeId: r._id,
+        slug: r.slug,
+        position: index + 1,
+        score: r.score,
+        strong: r.strong,
+      })),
+    });
+
     return NextResponse.json({
       success: true,
       data: {
@@ -91,6 +119,7 @@ export async function GET(request: NextRequest) {
         weakResults: weak,
         reranked,
         query,
+        searchId: searchId?.toString() ?? null,
         filters: { cuisine, difficulty },
         pagination: { limit, count: results.length },
       },

@@ -25,6 +25,11 @@ interface RecipeListProps {
   /** The search term, for the no-strong-matches message. */
   searchQuery?: string;
   /**
+   * Id of the logged search these results came from. When present, clicking a
+   * result reports it so relevance can be measured from real behaviour.
+   */
+  searchId?: string | null;
+  /**
    * The browse list, rendered on the server. When present the list paints with
    * the first response and never fetches, so it survives client JS failing.
    */
@@ -35,6 +40,7 @@ export function RecipeList({
   recipes: providedRecipes,
   weakRecipes,
   searchQuery,
+  searchId,
   initialRecipes,
 }: RecipeListProps = {}) {
   const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>(initialRecipes ?? []);
@@ -122,15 +128,40 @@ export function RecipeList({
     );
   }
 
-  const renderItems = (items: Recipe[]) =>
-    items.map((recipe) => {
+  /**
+   * Report which result was chosen, then let navigation proceed. `keepalive` is
+   * required: without it the browser cancels the request as the page unloads.
+   * Failures are swallowed — analytics must never block opening a recipe.
+   */
+  const reportClick = (recipeId: string, position: number) => {
+    if (!searchId) return;
+    try {
+      fetch('/api/search/click', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ searchId, recipeId, position }),
+        keepalive: true,
+      }).catch(() => {});
+    } catch {
+      /* ignore */
+    }
+  };
+
+  // Positions are numbered across the strong list and then the weak list, so a
+  // click on a demoted result is distinguishable from a click on a confident one.
+  const renderItems = (items: Recipe[], positionOffset = 0) =>
+    items.map((recipe, index) => {
       const inSession = sessionOrder.has(recipe.slug);
       return (
         <li
           key={recipe._id}
           className={`${styles.listItem} ${inSession ? styles.cooking : ''}`}
         >
-          <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
+          <Link
+            href={`/recipes/${recipe.slug}`}
+            className={styles.link}
+            onClick={() => reportClick(recipe._id, positionOffset + index + 1)}
+          >
             <span className={styles.title}>{recipe.title}</span>
             {inSession && <span className={styles.cookingBadge}>cooking</span>}
             {recipe.cuisine && <span className={styles.cuisine}>{recipe.cuisine}</span>}
@@ -150,7 +181,9 @@ export function RecipeList({
               ? `No strong matches for "${searchQuery}". Possibly related:`
               : 'Possibly related'}
           </p>
-          <ul className={`${styles.list} ${styles.weakList}`}>{renderItems(weak)}</ul>
+          <ul className={`${styles.list} ${styles.weakList}`}>
+            {renderItems(weak, recipes.length)}
+          </ul>
         </>
       )}
     </div>

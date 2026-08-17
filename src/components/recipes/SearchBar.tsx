@@ -6,7 +6,12 @@ import { SearchSettings } from './SearchSettings';
 import styles from './SearchBar.module.css';
 
 interface SearchBarProps {
-  onSearchResults?: (results: any[], weakResults: any[], query: string) => void;
+  onSearchResults?: (
+    results: any[],
+    weakResults: any[],
+    query: string,
+    searchId: string | null
+  ) => void;
   onClearSearch?: () => void;
   isSearchActive?: boolean;
 }
@@ -54,7 +59,7 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
         const errorMessage = data.error || 'Search failed. Please try again.';
         console.error('Search API error:', response.status, errorMessage);
         if (onSearchResults) {
-          onSearchResults([], [], query.trim());
+          onSearchResults([], [], query.trim(), null);
         }
         alert(`Search error: ${errorMessage}`);
         return;
@@ -62,19 +67,29 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
 
       const strong: any[] = data.data?.results ?? [];
       const weak: any[] = data.data?.weakResults ?? [];
+      const searchId: string | null = data.data?.searchId ?? null;
 
       if (data.success && (strong.length > 0 || weak.length > 0)) {
         // Only jump straight to a result the reranker was confident about.
         // Auto-navigating to a weak match is worse than showing the list.
         if (autoSelectTopResult && strong.length > 0 && strong[0].slug) {
+          // Auto-navigation is still a choice of result 1: log it like a click.
+          if (searchId && strong[0]._id) {
+            fetch('/api/search/click', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ searchId, recipeId: strong[0]._id, position: 1 }),
+              keepalive: true,
+            }).catch(() => {});
+          }
           router.push(`/recipes/${strong[0].slug}`);
         } else if (onSearchResults) {
-          onSearchResults(strong, weak, query.trim());
+          onSearchResults(strong, weak, query.trim(), searchId);
         } else {
           console.log('Search results:', strong, 'weak:', weak);
         }
       } else if (onSearchResults) {
-        onSearchResults([], [], query.trim());
+        onSearchResults([], [], query.trim(), null);
       } else {
         alert('No recipes found. Try a different search term.');
       }

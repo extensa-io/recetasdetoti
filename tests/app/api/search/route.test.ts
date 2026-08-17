@@ -6,6 +6,7 @@ import { NextRequest } from 'next/server';
 const mockAuth = vi.hoisted(() => vi.fn());
 const mockSearchRecipesHybrid = vi.hoisted(() => vi.fn());
 const mockGenerateQueryEmbedding = vi.hoisted(() => vi.fn());
+const mockLogSearch = vi.hoisted(() => vi.fn());
 
 vi.mock('@/auth', () => ({ auth: mockAuth }));
 vi.mock('@/server/models/recipe.model', () => ({
@@ -15,6 +16,9 @@ vi.mock('@/server/services/embedding.service', () => ({
   EmbeddingService: vi.fn(function () {
     return { generateQueryEmbedding: mockGenerateQueryEmbedding };
   }),
+}));
+vi.mock('@/server/models/search-log.model', () => ({
+  logSearch: mockLogSearch,
 }));
 
 import { GET } from '@/app/api/search/route';
@@ -42,6 +46,7 @@ describe('GET /api/search', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.VOYAGE_API_KEY = 'test-voyage-key';
+    mockLogSearch.mockResolvedValue({ toString: () => 'log123' });
   });
 
   // ── auth ───────────────────────────────────────────────────────────────────
@@ -132,6 +137,78 @@ describe('GET /api/search', () => {
     expect(body.data.reranked).toBe(true);
     // count reflects everything retrieved, not just the strong subset
     expect(body.data.pagination.count).toBe(2);
+  });
+
+  // ── logging ────────────────────────────────────────────────────────────────
+
+  it('logs the search with what it showed, and returns the log id', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({
+      results: [
+        { _id: 'a', title: 'Pargo Rojo', slug: 'pargo_rojo', score: 0.71, strong: true },
+        { _id: 'b', title: 'Lentejas', slug: 'lentejas', score: 0.44, strong: false },
+      ],
+      reranked: true,
+    });
+
+    const res = await GET(makeRequest({ q: 'pargo' }));
+    const body = await res.json();
+
+    expect(mockLogSearch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: 'pargo',
+        searchType: 'hybrid',
+        resultsCount: 2,
+        strongCount: 1,
+        reranked: true,
+        results: [
+          { recipeId: 'a', slug: 'pargo_rojo', position: 1, score: 0.71, strong: true },
+          { recipeId: 'b', slug: 'lentejas', position: 2, score: 0.44, strong: false },
+        ],
+      })
+    );
+    // The client needs this to attribute a click to this exact ranking.
+    expect(body.data.searchId).toBe('log123');
+  });
+
+  it('records a response time', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
+
+    await GET(makeRequest({ q: 'pasta' }));
+
+    const entry = mockLogSearch.mock.calls[0][0];
+    expect(typeof entry.responseTime).toBe('number');
+    expect(entry.responseTime).toBeGreaterThanOrEqual(0);
+  });
+
+  // The session id in tests is '1', not an ObjectId. An unparseable id must
+  // degrade logging rather than throw out of the handler and 500 the search.
+  it('still succeeds when the session id is not a valid ObjectId', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: fakeResults, reranked: true });
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+
+    expect(res.status).toBe(200);
+    expect(mockLogSearch.mock.calls[0][0].userId).toBeUndefined();
+  });
+
+  it('returns a null searchId when logging fails', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: fakeResults, reranked: true });
+    mockLogSearch.mockResolvedValue(null);
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.results).toHaveLength(2);
+    expect(body.data.searchId).toBeNull();
   });
 
   it('reports when the reranker did not run', async () => {
