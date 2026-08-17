@@ -2,11 +2,35 @@
 
 import { signIn, signOut, useSession } from 'next-auth/react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export function SignInButton() {
   const { data: session, status } = useSession();
   const [imageError, setImageError] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('touchstart', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('touchstart', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [menuOpen]);
 
   if (status === 'loading') {
     return (
@@ -36,20 +60,56 @@ export function SignInButton() {
           />
         )}
         <span className="text-chocolate-800">{session.user?.name}</span>
-        {isAdmin && (
-          <Link
-            href="/admin/users"
-            className="px-4 py-2 rounded-lg border border-chocolate-300 text-chocolate-800 hover:bg-chocolate-50 transition"
+        <div className="relative" ref={menuRef}>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((open) => !open)}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            aria-label="Menu"
+            className="p-2 rounded-lg border border-chocolate-300 text-chocolate-800 hover:bg-chocolate-50 transition"
           >
-            Users
-          </Link>
-        )}
-        <button
-          onClick={() => signOut()}
-          className="px-4 py-2 rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition"
-        >
-          Sign Out
-        </button>
+            <svg
+              className="w-5 h-5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 mt-2 w-44 py-1 rounded-lg border border-chocolate-300 bg-white shadow-lg z-50"
+            >
+              {isAdmin && (
+                <Link
+                  href="/admin/users"
+                  role="menuitem"
+                  onClick={() => setMenuOpen(false)}
+                  className="block w-full px-4 py-2 text-left text-chocolate-800 hover:bg-chocolate-50 transition"
+                >
+                  Users
+                </Link>
+              )}
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  signOut();
+                }}
+                className="block w-full px-4 py-2 text-left text-chocolate-800 hover:bg-chocolate-50 transition"
+              >
+                Sign Out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
