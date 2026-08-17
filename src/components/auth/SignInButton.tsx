@@ -1,6 +1,7 @@
 'use client';
 
 import { signIn, signOut, useSession } from 'next-auth/react';
+import Link from 'next/link';
 import { useState } from 'react';
 
 export function SignInButton() {
@@ -17,6 +18,7 @@ export function SignInButton() {
 
   if (session) {
     const showFallback = !session.user?.image || imageError;
+    const isAdmin = (session.user as any)?.authorization?.isAdmin === true;
 
     return (
       <div className="flex items-center gap-4">
@@ -34,6 +36,14 @@ export function SignInButton() {
           />
         )}
         <span className="text-chocolate-800">{session.user?.name}</span>
+        {isAdmin && (
+          <Link
+            href="/admin/users"
+            className="px-4 py-2 rounded-lg border border-chocolate-300 text-chocolate-800 hover:bg-chocolate-50 transition"
+          >
+            Users
+          </Link>
+        )}
         <button
           onClick={() => signOut()}
           className="px-4 py-2 rounded-lg bg-primary-500 text-white hover:bg-primary-600 transition"
