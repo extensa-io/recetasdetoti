@@ -1,14 +1,12 @@
 import { anthropic } from '@/lib/anthropic';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 
-export const BILINGUAL_LANGUAGES = new Set<string>(['it', 'fr', 'pt', 'es']);
+// Re-exported so existing server-side imports keep working. The definitions live
+// in lib/languages.ts, which has no dependencies, so client components can share
+// them without pulling in the Anthropic SDK.
+export { BILINGUAL_LANGUAGES, LANGUAGE_NAMES } from '@/lib/languages';
 
-const LANGUAGE_NAMES: Record<string, string> = {
-  it: 'Italian',
-  fr: 'French',
-  pt: 'Portuguese',
-  es: 'Spanish',
-};
+import { LANGUAGE_NAMES } from '@/lib/languages';
 
 /**
  * Generate structured bilingual data from an original-language recipe text.

@@ -8,13 +8,12 @@ import { StartCookingButton } from './StartCookingButton';
 import { RecipeMenu } from './RecipeMenu';
 import { CookingHistory } from './CookingHistory';
 import type { IRecipe } from '@/server/models/recipe.model';
+import { BILINGUAL_LANGUAGES } from '@/lib/languages';
 import styles from './RecipePageClient.module.css';
 
 interface RecipePageClientProps {
   recipe: IRecipe;
 }
-
-const BILINGUAL_LANGS = new Set(['it', 'fr', 'pt']);
 
 const DIVIDER_ICONS: Record<string, string> = {
   italian: '🍝', french: '🥐', portuguese: '🫘', spanish: '🥘',
@@ -36,7 +35,8 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
     setHasProgress(false);
   }, []);
 
-  const isBilingual = recipe.language && BILINGUAL_LANGS.has(recipe.language) && recipe.bilingualData;
+  const isBilingual =
+    recipe.language && BILINGUAL_LANGUAGES.has(recipe.language) && recipe.bilingualData;
 
   if (isBilingual) {
     return (
