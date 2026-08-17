@@ -10,7 +10,7 @@ const mockGetStatsByCuisine   = vi.hoisted(() => vi.fn());
 const mockGetStatsByDifficulty = vi.hoisted(() => vi.fn());
 
 const mockGenerateRecipeEmbedding = vi.hoisted(() => vi.fn());
-const mockGetModel                = vi.hoisted(() => vi.fn().mockReturnValue('voyage-large-2'));
+const mockGetModel                = vi.hoisted(() => vi.fn().mockReturnValue('voyage-4-large'));
 
 vi.mock('@/server/services/recipe.service', () => ({
   RecipeService: vi.fn(function () {
@@ -73,7 +73,7 @@ describe('ImportService', () => {
     mockGetRecipeByTitle.mockResolvedValue(null);
     mockCreateRecipe.mockResolvedValue({ title: 'test' });
     mockGenerateRecipeEmbedding.mockResolvedValue(DEFAULT_EMBEDDING);
-    mockGetModel.mockReturnValue('voyage-large-2');
+    mockGetModel.mockReturnValue('voyage-4-large');
   });
 
   // ── importMarkdownRecipes ──────────────────────────────────────────────────
@@ -135,7 +135,7 @@ describe('ImportService', () => {
       const [recipeData] = mockCreateRecipe.mock.calls[0];
       expect(recipeData.embedding).toBeDefined();
       expect(recipeData.embedding.vector).toEqual([0.1, 0.2, 0.3]);
-      expect(recipeData.embedding.model).toBe('voyage-large-2');
+      expect(recipeData.embedding.model).toBe('voyage-4-large');
     });
 
     it('still imports when embedding generation fails', async () => {

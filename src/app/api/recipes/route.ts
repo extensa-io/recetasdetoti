@@ -363,9 +363,18 @@ ${formattedContent}`,
     if (metadata.difficulty === 'Unknown' || metadata.difficulty === 'unknown') metadata.difficulty = null;
 
     // 7. Generate embeddings + searchText
-    const embeddingText = `${metadata.title}\n${formattedContent}`;
     const embeddingService = new EmbeddingService();
-    const { embedding } = await embeddingService.generateRecipeEmbedding(embeddingText);
+    const { embedding } = await embeddingService.generateRecipeEmbedding({
+      title: metadata.title,
+      content: formattedContent,
+      cuisine: metadata.cuisine,
+      difficulty: metadata.difficulty,
+      servings: metadata.servings,
+      prepTime: metadata.prepTime,
+      cookTime: metadata.cookTime,
+      originalContent,
+      bilingualData,
+    });
     const searchText = buildSearchText(metadata.title, formattedContent);
 
     // 8. Build recipe document (slug assigned in insert loop below)

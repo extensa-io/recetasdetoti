@@ -1,4 +1,5 @@
 import { getDb } from '../src/lib/mongodb';
+import { EMBEDDING_DIMENSIONS, EMBEDDING_MODEL } from '../src/server/services/embedding.service';
 
 /**
  * Creates Atlas Search and Vector Search indexes for recipes collection
@@ -65,7 +66,9 @@ async function createAtlasIndexes() {
     }
 
     // 2. Create Vector Search Index for semantic search
-    console.log('\n📝 Creating Vector Search index for embeddings...');
+    console.log(
+      `\n📝 Creating Vector Search index for embeddings (${EMBEDDING_MODEL}, ${EMBEDDING_DIMENSIONS} dims)...`
+    );
 
     try {
       await recipesCollection.createSearchIndex({
@@ -76,7 +79,7 @@ async function createAtlasIndexes() {
             {
               type: 'vector',
               path: 'embedding.vector',
-              numDimensions: 1536, // voyage-large-2 model dimensions
+              numDimensions: EMBEDDING_DIMENSIONS, // must match EMBEDDING_MODEL's output
               similarity: 'cosine',
             },
           ],

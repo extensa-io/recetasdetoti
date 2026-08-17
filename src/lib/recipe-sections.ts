@@ -51,3 +51,40 @@ export function advanceSection(
   }
   return { section: null, level: headingLevel };
 }
+
+/**
+ * Pull the ingredient bullet lines out of a recipe's markdown `content`.
+ *
+ * Recipes are formatted with English section headers (see the AI pipeline in
+ * CLAUDE.md), so ingredients live as `- `/`* ` list items under a heading that
+ * matches /ingredient/i. Sub-group headings such as "### For the fish" keep the
+ * section open via `advanceSection`.
+ *
+ * Lives here rather than in ingredients.ts so that callers which only need the
+ * markdown parsing (the embedding pipeline) do not pull in the Anthropic client.
+ */
+export function extractIngredientLines(content: string): string[] {
+  const lines = content.split('\n');
+  const out: string[] = [];
+  let state = INITIAL_SECTION_STATE;
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (trimmed === '') continue;
+
+    const heading = trimmed.match(/^(#{1,6})\s+(.+)/);
+    if (heading) {
+      state = advanceSection(heading[2], heading[1].length, state);
+      continue;
+    }
+
+    if (state.section !== 'ingredients') continue;
+
+    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+      const item = trimmed.slice(2).trim();
+      if (item) out.push(item);
+    }
+  }
+
+  return out;
+}

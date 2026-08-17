@@ -86,7 +86,7 @@ This will create:
     {
       "type": "vector",
       "path": "embedding.vector",
-      "numDimensions": 1536,
+      "numDimensions": 1024,
       "similarity": "cosine"
     }
   ]
@@ -119,9 +119,11 @@ const filtered = await searchRecipesFullText('chicken', {
 import { searchRecipesVector } from '@/server/models/recipe.model';
 import { EmbeddingService } from '@/server/services/embedding.service';
 
-// Generate query embedding
+// Generate query embedding. Queries use generateQueryEmbedding (inputType:
+// 'query'); generateRecipeEmbedding is for indexing recipes and takes the
+// recipe's structured fields, not a string.
 const embeddingService = new EmbeddingService();
-const result = await embeddingService.generateRecipeEmbedding(
+const result = await embeddingService.generateQueryEmbedding(
   'I want something spicy and vegetarian'
 );
 
@@ -194,7 +196,7 @@ const similar = await searchRecipesVector(result.embedding, {
 **For Vector Search**:
 - Increase `numCandidates` (default: limit * 10)
 - Use more detailed query text for embedding generation
-- Ensure embeddings are using the same model (voyage-large-2, 1536 dimensions)
+- Ensure embeddings are using the same model (voyage-4-large, 1024 dimensions)
 
 ## Performance Considerations
 
@@ -235,7 +237,7 @@ export async function GET(request: NextRequest) {
   const query = searchParams.get('q') || '';
 
   const embeddingService = new EmbeddingService();
-  const { embedding } = await embeddingService.generateRecipeEmbedding(query);
+  const { embedding } = await embeddingService.generateQueryEmbedding(query);
 
   const results = await searchRecipesVector(embedding);
   return NextResponse.json({ success: true, data: results });

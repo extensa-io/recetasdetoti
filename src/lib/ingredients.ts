@@ -1,5 +1,5 @@
 import { anthropic } from '@/lib/anthropic';
-import { advanceSection, INITIAL_SECTION_STATE } from '@/lib/recipe-sections';
+import { extractIngredientLines } from '@/lib/recipe-sections';
 
 /**
  * A single line item on the consolidated shopping list.
@@ -10,40 +10,10 @@ export interface ConsolidatedIngredient {
   item: string;
 }
 
-/**
- * Pull the ingredient bullet lines out of a recipe's markdown `content`.
- *
- * Recipes are formatted with English section headers (see the AI pipeline in
- * CLAUDE.md), so ingredients live as `- `/`* ` list items under a heading that
- * matches /ingredient/i. Section tracking (including sub-group headings such
- * as "### For the fish") is shared with RecipeContent.tsx via
- * `advanceSection`; this runs server-side and only cares about ingredients.
- */
-export function extractIngredientLines(content: string): string[] {
-  const lines = content.split('\n');
-  const out: string[] = [];
-  let state = INITIAL_SECTION_STATE;
-
-  for (const raw of lines) {
-    const trimmed = raw.trim();
-    if (trimmed === '') continue;
-
-    const heading = trimmed.match(/^(#{1,6})\s+(.+)/);
-    if (heading) {
-      state = advanceSection(heading[2], heading[1].length, state);
-      continue;
-    }
-
-    if (state.section !== 'ingredients') continue;
-
-    if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
-      const item = trimmed.slice(2).trim();
-      if (item) out.push(item);
-    }
-  }
-
-  return out;
-}
+// `extractIngredientLines` lives in recipe-sections.ts (dependency-free) so the
+// embedding pipeline can parse ingredients without importing this module, which
+// constructs the Anthropic client at import time.
+export { extractIngredientLines };
 
 export interface RecipeIngredients {
   title: string;

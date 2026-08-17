@@ -63,7 +63,16 @@ export class ImportService {
         let searchText: string | undefined;
 
         try {
-          const embeddingResult = await this.embeddingService.generateRecipeEmbedding(content);
+          const embeddingResult = await this.embeddingService.generateRecipeEmbedding({
+            title,
+            content,
+            cuisine: metadata.cuisine,
+            difficulty: metadata.difficulty,
+            servings: metadata.servings,
+            prepTime: metadata.prepTime,
+            cookTime: metadata.cookTime,
+            ...(isBilingual && { originalContent: content }),
+          });
           embedding = {
             vector: embeddingResult.embedding,
             model: this.embeddingService.getModel(),

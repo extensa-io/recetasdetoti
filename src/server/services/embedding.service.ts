@@ -1,4 +1,24 @@
 import { VoyageAIClient } from 'voyageai';
+import { buildEmbeddingText, type EmbeddingTextInput } from '@/lib/embedding-text';
+
+/**
+ * Embedding model and output dimension.
+ *
+ * `voyage-4-large` is Voyage's best general-purpose multilingual retrieval model
+ * (32k context; output dimensions 256/512/1024/2048 via Matryoshka learning).
+ * It replaces `voyage-large-2`, which was English-centric — foreign-language
+ * query terms landed near the centre of the embedding space and returned
+ * effectively random neighbours.
+ *
+ * 1024 is Voyage's default dimension and is smaller than the 1536 previously
+ * used, so the vector index gets cheaper as well as better.
+ *
+ * EMBEDDING_DIMENSIONS must match `numDimensions` on the `recipe_vector_index`
+ * Atlas Vector Search index. Changing either requires re-embedding the whole
+ * collection and rebuilding that index — see scripts/reembed-recipes.ts.
+ */
+export const EMBEDDING_MODEL = 'voyage-4-large';
+export const EMBEDDING_DIMENSIONS = 1024;
 
 export interface EmbeddingResult {
   embedding: number[];
@@ -12,7 +32,7 @@ export interface BatchEmbeddingResult {
 
 export class EmbeddingService {
   private client: VoyageAIClient;
-  private model = 'voyage-large-2'; // General-purpose embedding model for text
+  private model = EMBEDDING_MODEL;
 
   constructor() {
     this.client = new VoyageAIClient({
@@ -38,7 +58,8 @@ export class EmbeddingService {
       const response = await this.client.embed({
         input: text,
         model: this.model,
-        inputType
+        inputType,
+        outputDimension: EMBEDDING_DIMENSIONS
       });
 
       if (!response.data || response.data.length === 0) {
@@ -48,6 +69,14 @@ export class EmbeddingService {
       const embedding = response.data[0]?.embedding;
       if (!embedding) {
         throw new Error('No embedding found in response data');
+      }
+
+      // A dimension mismatch would be silently accepted by $vectorSearch on
+      // insert and only surface later as missing search results.
+      if (embedding.length !== EMBEDDING_DIMENSIONS) {
+        throw new Error(
+          `Expected ${EMBEDDING_DIMENSIONS}-dimension embedding from ${this.model}, got ${embedding.length}`
+        );
       }
 
       return {
@@ -77,7 +106,8 @@ export class EmbeddingService {
       const response = await this.client.embed({
         input: texts,
         model: this.model,
-        inputType
+        inputType,
+        outputDimension: EMBEDDING_DIMENSIONS
       });
 
       if (!response.data || response.data.length === 0) {
@@ -104,12 +134,17 @@ export class EmbeddingService {
   }
 
   /**
-   * Generate embedding specifically for recipe content
+   * Generate the embedding for a recipe.
+   *
+   * Takes the recipe's structured fields rather than its markdown: the vector is
+   * built from a compact "recipe card" (title, cuisine, dish type, ingredients
+   * in both languages) instead of the full text. See `buildEmbeddingText` for
+   * why. All call sites go through here so the card cannot drift between the
+   * create route, the update route, and the bulk importer.
    */
-  async generateRecipeEmbedding(recipeContent: string): Promise<EmbeddingResult> {
-    // Clean and prepare recipe content for embedding
-    const cleanContent = this.prepareRecipeContent(recipeContent);
-    return this.generateEmbedding(cleanContent, 'document');
+  async generateRecipeEmbedding(recipe: EmbeddingTextInput): Promise<EmbeddingResult> {
+    const card = this.prepareRecipeContent(buildEmbeddingText(recipe));
+    return this.generateEmbedding(card, 'document');
   }
 
   /**

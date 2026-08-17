@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, isDenied } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES, detectLanguageFromContent } from '@/lib/bilingual';
+import { EmbeddingService } from '@/server/services/embedding.service';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
@@ -52,10 +53,39 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    await recipesCollection.updateOne(
-      { slug } as Filter<IRecipe>,
-      { $set: { bilingualData, language, updatedAt: new Date() } }
-    );
+    const update: Partial<IRecipe> = { bilingualData, language, updatedAt: new Date() };
+
+    // The embedding card includes original-language ingredient names, which come
+    // from bilingualData — that is what lets a foreign query term reach an
+    // English-titled recipe. Generating bilingual data therefore invalidates the
+    // existing vector, so regenerate it here rather than leaving the recipe
+    // semantically searchable in English only.
+    try {
+      const embeddingService = new EmbeddingService();
+      const { embedding } = await embeddingService.generateRecipeEmbedding({
+        title: recipe.title,
+        content: recipe.content,
+        cuisine: recipe.cuisine,
+        difficulty: recipe.difficulty,
+        servings: recipe.servings,
+        prepTime: recipe.prepTime,
+        cookTime: recipe.cookTime,
+        originalContent: recipe.originalContent,
+        bilingualData,
+      });
+
+      update.embedding = {
+        vector: embedding,
+        model: embeddingService.getModel(),
+        createdAt: new Date(),
+      };
+    } catch (error) {
+      // Bilingual data is still worth saving without a fresh vector; the recipe
+      // stays searchable on its previous embedding until the next re-embed.
+      console.error('Error regenerating embedding after bilingual generation:', error);
+    }
+
+    await recipesCollection.updateOne({ slug } as Filter<IRecipe>, { $set: update });
 
     return NextResponse.json({ success: true, data: { bilingualData } });
   } catch (error) {

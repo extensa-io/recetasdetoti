@@ -46,7 +46,12 @@ const RED_MEAT =
 const RICE_DISHES =
   /\b(risotto|arroz|pilaf|paella|biryani|fried rice)\b/i;
 
-function inferKeywords(text: string): string[] {
+/**
+ * Coarse dish-type keywords inferred from recipe text. Shared with the embedding
+ * card builder (`buildEmbeddingText`) so lexical and semantic retrieval agree on
+ * how a recipe is categorised.
+ */
+export function inferKeywords(text: string): string[] {
   const keywords: string[] = [];
 
   if (PASTA_SHAPES.test(text)) keywords.push('pasta');

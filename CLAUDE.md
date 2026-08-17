@@ -17,7 +17,7 @@ This file provides guidance to Claude Code when working with this repository.
 
 - **Framework**: Next.js 15 (App Router, TypeScript, `force-dynamic`)
 - **Database**: MongoDB 8+ with Atlas Search + Vector Search (no ORM — raw driver)
-- **AI**: Anthropic Claude (`claude-sonnet-4-5`) for recipe processing; VoyageAI (`voyage-large-2`, 1536 dims) for embeddings
+- **AI**: Anthropic Claude (`claude-sonnet-4-5`) for recipe processing; VoyageAI (`voyage-4-large`, 1024 dims) for embeddings
 - **Auth**: NextAuth v5, Google OAuth only, MongoDB adapter, server-side sessions
 - **Styling**: Tailwind CSS + CSS Modules (mixed)
 - **State/data fetching**: hand-rolled `fetch` + React `useState`/`useEffect` (no Zustand/TanStack Query/React Hook Form — these were planned but never wired up and have been removed)
@@ -44,6 +44,7 @@ npm run test:coverage
 
 # Admin scripts (require running MongoDB)
 npm run import-recipes   # bulk import from assets/md/*.md
+npm run reembed-recipes  # re-embed all recipes + rebuild vector index (--dry-run to preview)
 npm run clear-recipes    # delete all recipes
 npm run setup-admin      # approve + set admin for nestor.daza@gmail.com
 
@@ -130,19 +131,59 @@ Four sequential Claude calls + one Voyage call:
 3. **Bilingual data** — for `it/fr/pt`: generate `{ingredients, steps, vocab}` in parallel with step 2
 4. **Format** — convert to structured markdown (English headers: Ingredients, Preparation Steps, Notes)
 5. **Extract metadata** — `difficulty`, `cuisine`, `servings`, `prepTime`, `cookTime`
-6. **Embeddings** — generate Voyage `voyage-large-2` vector + strip markdown to populate `searchText`
+6. **Embeddings** — generate Voyage `voyage-4-large` vector from the recipe card (see Embeddings below) + strip markdown to populate `searchText`
 
 ### Search Architecture
 
 `GET /api/search` calls `searchRecipesHybrid()` in `src/server/models/recipe.model.ts`:
 - Requires `VOYAGE_API_KEY` and MongoDB Atlas 8.0+ with two indexes:
   - `recipe_search_index` — Atlas Search (lucene.standard on title/content/searchText)
-  - `recipe_vector_index` — Vector Search (cosine, 1536 dims, on embedding.vector)
+  - `recipe_vector_index` — Vector Search (cosine, 1024 dims, on embedding.vector)
 - `$rankFusion` combines the vector and text sub-pipelines (reciprocal rank fusion)
 - Text sub-pipeline: fuzzy match (`maxEdits: 1`) + wildcard prefix (`term*`) on searchText
 - Query embeddings are cached in-memory (5 min TTL) so repeat searches skip the Voyage call
 - `numCandidates` for vector search is capped at 1000
 - Returns 503 with descriptive error when indexes missing or Atlas not supported
+
+**Known limitation**: `$rankFusion` has no relevance floor, so the vector
+sub-pipeline always contributes its full `innerLimit` of nearest neighbours no
+matter how weak the match. Weak-but-nonzero results therefore pad the tail of
+every result set. Fixing this needs a reranker plus a score cutoff after fusion,
+and note that `{ $meta: 'searchScore' }` is not valid after `$rankFusion` — use
+`scoreDetails: true` with `{ $meta: 'scoreDetails' }`, or `$scoreFusion` when you
+want thresholdable normalised scores.
+
+### Embeddings
+
+`EMBEDDING_MODEL` / `EMBEDDING_DIMENSIONS` in
+`src/server/services/embedding.service.ts` are the single source of truth, and
+`EMBEDDING_DIMENSIONS` must equal `numDimensions` on `recipe_vector_index`. The
+index scripts import the constant rather than hardcoding it.
+
+Recipes are **not** embedded as raw markdown. `buildEmbeddingText()`
+(`src/lib/embedding-text.ts`) builds a compact "recipe card" of title, original
+title, cuisine, dish type, timings, and normalised ingredient names in both
+English and the original language. Preparation steps are deliberately excluded:
+they are near-identical across the corpus and, when embedded, dominated the
+vector and pulled every recipe toward a shared centroid, which made ANN ranking
+close to arbitrary. Original-language ingredient names are what let a foreign
+query term ("pargo") reach an English-titled recipe.
+
+All three write paths (`POST /api/recipes`, `PUT /api/recipes/[slug]`,
+`ImportService`) pass structured fields to `generateRecipeEmbedding()`, which
+builds the card internally so the three cannot drift apart. Note that the PUT
+route regenerates the vector when any card-relevant field changes, not just
+title/content.
+
+Changing the model, the dimension, or the card requires re-embedding the whole
+collection and rebuilding the vector index:
+
+```bash
+npm run reembed-recipes -- --dry-run   # print cards, write nothing
+npm run reembed-recipes                # re-embed, then rebuild the index
+```
+
+Search degrades between the vector write and the index finishing its rebuild.
 
 ### Bilingual Recipes
 

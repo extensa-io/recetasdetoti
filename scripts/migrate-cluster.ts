@@ -11,6 +11,7 @@
  */
 
 import { MongoClient } from 'mongodb';
+import { EMBEDDING_DIMENSIONS } from '../src/server/services/embedding.service';
 
 const OLD_URI  = process.env.MONGODB_URI;
 const NEW_URI  = process.env.MONGODB_URI_2;
@@ -179,7 +180,7 @@ async function migrate() {
           fields: [{
             type: 'vector',
             path: 'embedding.vector',
-            numDimensions: 1536,
+            numDimensions: EMBEDDING_DIMENSIONS,
             similarity: 'cosine',
           }],
         },

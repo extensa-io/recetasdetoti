@@ -6,12 +6,25 @@ vi.mock('voyageai', () => ({
   VoyageAIClient: vi.fn(function () { return { embed: mockEmbed }; }),
 }));
 
-import { EmbeddingService } from '@/server/services/embedding.service';
+import {
+  EMBEDDING_DIMENSIONS,
+  EMBEDDING_MODEL,
+  EmbeddingService,
+} from '@/server/services/embedding.service';
 
 const makeEmbedResponse = (vectors: number[][], totalTokens = 10) => ({
   data: vectors.map((embedding, index) => ({ index, embedding })),
   usage: { totalTokens },
 });
+
+/** A correctly sized vector — the service rejects any other length. */
+const vec = (fill = 0.1) => Array.from({ length: EMBEDDING_DIMENSIONS }, () => fill);
+
+const recipe = {
+  title: 'Fried Red Snapper',
+  content: '## Ingredients\n\n- 2 whole red snappers\n- 3 cloves garlic\n\n## Preparation Steps\n\n1. Fry.',
+  cuisine: 'Puerto Rican',
+};
 
 describe('EmbeddingService', () => {
   let service: EmbeddingService;
@@ -25,7 +38,12 @@ describe('EmbeddingService', () => {
 
   describe('getModel', () => {
     it('returns the configured model name', () => {
-      expect(service.getModel()).toBe('voyage-large-2');
+      expect(service.getModel()).toBe(EMBEDDING_MODEL);
+    });
+
+    it('is configured for a voyage-4 multilingual model', () => {
+      expect(EMBEDDING_MODEL).toBe('voyage-4-large');
+      expect(EMBEDDING_DIMENSIONS).toBe(1024);
     });
   });
 
@@ -33,17 +51,17 @@ describe('EmbeddingService', () => {
 
   describe('generateEmbedding', () => {
     it('returns embedding and token count for a document', async () => {
-      const vec = [0.1, 0.2, 0.3];
-      mockEmbed.mockResolvedValue(makeEmbedResponse([vec], 7));
+      const v = vec(0.2);
+      mockEmbed.mockResolvedValue(makeEmbedResponse([v], 7));
 
       const result = await service.generateEmbedding('some text');
 
-      expect(result.embedding).toEqual(vec);
+      expect(result.embedding).toEqual(v);
       expect(result.tokens).toBe(7);
     });
 
     it('defaults inputType to "document"', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
 
       await service.generateEmbedding('hello');
 
@@ -53,7 +71,7 @@ describe('EmbeddingService', () => {
     });
 
     it('passes "query" inputType when specified', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
 
       await service.generateEmbedding('hello', 'query');
 
@@ -62,18 +80,31 @@ describe('EmbeddingService', () => {
       );
     });
 
-    it('passes the correct model to the API', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
+    it('passes the model and output dimension to the API', async () => {
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
 
       await service.generateEmbedding('hello');
 
       expect(mockEmbed).toHaveBeenCalledWith(
-        expect.objectContaining({ model: 'voyage-large-2' })
+        expect.objectContaining({
+          model: EMBEDDING_MODEL,
+          outputDimension: EMBEDDING_DIMENSIONS,
+        })
       );
     });
 
+    it('rejects a vector whose dimension does not match the index', async () => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1, 0.2, 0.3]]));
+
+      await expect(service.generateEmbedding('hi')).rejects.toThrow(
+        `Expected ${EMBEDDING_DIMENSIONS}-dimension embedding`
+      );
+      spy.mockRestore();
+    });
+
     it('returns zero tokens when usage is absent', async () => {
-      mockEmbed.mockResolvedValue({ data: [{ index: 0, embedding: [0.5] }] });
+      mockEmbed.mockResolvedValue({ data: [{ index: 0, embedding: vec() }] });
 
       const result = await service.generateEmbedding('hi');
 
@@ -112,13 +143,26 @@ describe('EmbeddingService', () => {
 
   describe('generateBatchEmbeddings', () => {
     it('returns all embeddings and total token count', async () => {
-      const vecs = [[0.1, 0.2], [0.3, 0.4]];
+      const vecs = [vec(0.1), vec(0.3)];
       mockEmbed.mockResolvedValue(makeEmbedResponse(vecs, 20));
 
       const result = await service.generateBatchEmbeddings(['text1', 'text2']);
 
       expect(result.embeddings).toEqual(vecs);
       expect(result.totalTokens).toBe(20);
+    });
+
+    it('passes the model and output dimension to the API', async () => {
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
+
+      await service.generateBatchEmbeddings(['x']);
+
+      expect(mockEmbed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          model: EMBEDDING_MODEL,
+          outputDimension: EMBEDDING_DIMENSIONS,
+        })
+      );
     });
 
     it('throws when batch size exceeds 128', async () => {
@@ -132,7 +176,7 @@ describe('EmbeddingService', () => {
 
     it('allows exactly 128 texts', async () => {
       const texts = Array.from({ length: 128 }, () => 'x');
-      const vecs = Array.from({ length: 128 }, () => [0.1]);
+      const vecs = Array.from({ length: 128 }, () => vec());
       mockEmbed.mockResolvedValue(makeEmbedResponse(vecs, 128));
 
       const result = await service.generateBatchEmbeddings(texts);
@@ -149,7 +193,7 @@ describe('EmbeddingService', () => {
 
     it('throws when a data item has no embedding', async () => {
       mockEmbed.mockResolvedValue({
-        data: [{ index: 0, embedding: [0.1] }, { index: 1 }],
+        data: [{ index: 0, embedding: vec() }, { index: 1 }],
         usage: { totalTokens: 5 },
       });
 
@@ -159,7 +203,7 @@ describe('EmbeddingService', () => {
     });
 
     it('defaults inputType to "document"', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
       await service.generateBatchEmbeddings(['x']);
       expect(mockEmbed).toHaveBeenCalledWith(
         expect.objectContaining({ inputType: 'document' })
@@ -167,7 +211,7 @@ describe('EmbeddingService', () => {
     });
 
     it('returns zero totalTokens when usage is absent', async () => {
-      mockEmbed.mockResolvedValue({ data: [{ index: 0, embedding: [0.5] }] });
+      mockEmbed.mockResolvedValue({ data: [{ index: 0, embedding: vec() }] });
 
       const result = await service.generateBatchEmbeddings(['x']);
       expect(result.totalTokens).toBe(0);
@@ -177,34 +221,41 @@ describe('EmbeddingService', () => {
   // ── generateRecipeEmbedding ────────────────────────────────────────────────
 
   describe('generateRecipeEmbedding', () => {
-    it('generates a document embedding for recipe content', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[1, 2, 3]], 15));
+    it('generates a document embedding from the recipe card', async () => {
+      const v = vec(0.4);
+      mockEmbed.mockResolvedValue(makeEmbedResponse([v], 15));
 
-      const result = await service.generateRecipeEmbedding('## Recipe\n\nIngredients...');
+      const result = await service.generateRecipeEmbedding(recipe);
 
-      expect(result.embedding).toEqual([1, 2, 3]);
+      expect(result.embedding).toEqual(v);
       expect(mockEmbed).toHaveBeenCalledWith(
         expect.objectContaining({ inputType: 'document' })
       );
     });
 
-    it('trims content to 32 000 characters max', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
-      const longContent = 'a'.repeat(40000);
+    it('embeds the card, not the raw markdown', async () => {
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
 
-      await service.generateRecipeEmbedding(longContent);
+      await service.generateRecipeEmbedding(recipe);
 
-      const call = mockEmbed.mock.calls[0][0];
-      expect((call.input as string).length).toBeLessThanOrEqual(32000);
+      const input = mockEmbed.mock.calls[0][0].input as string;
+      expect(input).toContain('Fried Red Snapper');
+      expect(input).toContain('Cuisine: Puerto Rican');
+      expect(input).toContain('red snappers');
+      // Preparation steps are excluded: they are near-identical corpus-wide and
+      // were what collapsed the old whole-document vectors toward one centroid.
+      expect(input).not.toContain('Fry.');
+      expect(input).not.toContain('Preparation Steps');
     });
 
-    it('normalises multiple blank lines to single newlines', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.1]]));
+    it('keeps the card far below the model context limit', async () => {
+      mockEmbed.mockResolvedValue(makeEmbedResponse([vec()]));
+      const longContent = `## Ingredients\n\n${'- flour\n'.repeat(5000)}`;
 
-      await service.generateRecipeEmbedding('Title\n\n\n\nIngredients');
+      await service.generateRecipeEmbedding({ title: 'Big', content: longContent });
 
-      const call = mockEmbed.mock.calls[0][0];
-      expect(call.input).not.toMatch(/\n\s*\n/);
+      const input = mockEmbed.mock.calls[0][0].input as string;
+      expect(input.length).toBeLessThanOrEqual(4000);
     });
   });
 
@@ -212,11 +263,12 @@ describe('EmbeddingService', () => {
 
   describe('generateQueryEmbedding', () => {
     it('generates a query embedding with trimmed input', async () => {
-      mockEmbed.mockResolvedValue(makeEmbedResponse([[0.5, 0.6]]));
+      const v = vec(0.6);
+      mockEmbed.mockResolvedValue(makeEmbedResponse([v]));
 
       const result = await service.generateQueryEmbedding('  chicken soup  ');
 
-      expect(result.embedding).toEqual([0.5, 0.6]);
+      expect(result.embedding).toEqual(v);
       expect(mockEmbed).toHaveBeenCalledWith(
         expect.objectContaining({ inputType: 'query', input: 'chicken soup' })
       );

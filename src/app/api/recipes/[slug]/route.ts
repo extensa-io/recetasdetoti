@@ -87,10 +87,25 @@ export async function PUT(
 
     const recipesCollection = await getRecipeCollection();
 
-    // Get current recipe to check if content changed (only need title/content)
+    // Get the current recipe to check whether anything the embedding card is
+    // built from changed. The card covers metadata (cuisine, timings) as well as
+    // title/content, so those fields are needed both to compare against and to
+    // fall back on when the edit form omits them.
     const currentRecipe = await recipesCollection.findOne(
       { slug } as Filter<IRecipe>,
-      { projection: { title: 1, content: 1 } }
+      {
+        projection: {
+          title: 1,
+          content: 1,
+          cuisine: 1,
+          difficulty: 1,
+          servings: 1,
+          prepTime: 1,
+          cookTime: 1,
+          originalContent: 1,
+          bilingualData: 1,
+        },
+      }
     );
 
     if (!currentRecipe) {
@@ -100,16 +115,28 @@ export async function PUT(
       );
     }
 
-    // Check if title or content changed - if so, regenerate embeddings
-    const contentChanged =
-      updateData.title !== currentRecipe.title ||
-      updateData.content !== currentRecipe.content;
+    // Any field feeding the embedding card or searchText invalidates the vector.
+    const pick = <K extends keyof IRecipe>(field: K) =>
+      (field in updateData ? updateData[field] : currentRecipe[field]) ?? null;
+
+    const contentChanged = (
+      ['title', 'content', 'cuisine', 'difficulty', 'servings', 'prepTime', 'cookTime'] as const
+    ).some((field) => pick(field) !== (currentRecipe[field] ?? null));
 
     if (contentChanged) {
       try {
-        const embeddingText = `${updateData.title}\n${updateData.content}`;
         const embeddingService = new EmbeddingService();
-        const { embedding } = await embeddingService.generateRecipeEmbedding(embeddingText);
+        const { embedding } = await embeddingService.generateRecipeEmbedding({
+          title: updateData.title,
+          content: updateData.content,
+          cuisine: pick('cuisine') as string | null,
+          difficulty: pick('difficulty') as string | null,
+          servings: pick('servings') as string | null,
+          prepTime: pick('prepTime') as string | null,
+          cookTime: pick('cookTime') as string | null,
+          originalContent: pick('originalContent') as string | null,
+          bilingualData: pick('bilingualData') as IRecipe['bilingualData'] | null,
+        });
 
         updateData.embedding = {
           vector: embedding,
