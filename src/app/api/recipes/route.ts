@@ -4,7 +4,7 @@ import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection, listRecipes } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
-import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
+import { generateBilingualData, BILINGUAL_LANGUAGES, translateRecipeToEnglish } from '@/lib/bilingual';
 import { generateSlug } from '@/lib/slug';
 import { buildSearchText } from '@/lib/search-text';
 import { EmbeddingService } from '@/server/services/embedding.service';
@@ -212,9 +212,12 @@ ${recipeText}`,
     const detectedLanguage = validation.language as string;
     const isBilingualLanguage = BILINGUAL_LANGUAGES.has(detectedLanguage);
 
-    // 4. For bilingual languages (it/fr/pt): translate to English + generate bilingual data in parallel.
-    //    For en/es: use as-is.
-    //    For other: translate to English only.
+    // 4. For bilingual languages (it/fr/pt/es): translate to English + generate
+    //    bilingual data in parallel. For English: use as-is. For anything else:
+    //    translate to English only, with no bilingual view.
+    //
+    // Translation goes through translateRecipeToEnglish() so the prompt lives in
+    // one place, shared with scripts/repair-recipe-languages.ts.
     let processedRecipeText = recipeText;
     let originalContent: string | undefined;
     let bilingualData: BilingualData | undefined;
@@ -223,28 +226,17 @@ ${recipeText}`,
       originalContent = recipeText;
 
       // Run translation and bilingual data generation in parallel
-      const [translationResponse, bilingualResult] = await Promise.allSettled([
-        anthropic.messages.create({
-          model: 'claude-sonnet-4-5',
-          max_tokens: 4000,
-          messages: [
-            {
-              role: 'user',
-              content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything.\n\nRecipe to translate:\n${recipeText}`,
-            },
-          ],
-        }),
+      const [translationResult, bilingualResult] = await Promise.allSettled([
+        translateRecipeToEnglish(recipeText),
         generateBilingualData(recipeText, detectedLanguage),
       ]);
 
-      if (translationResponse.status === 'fulfilled') {
-        processedRecipeText = translationResponse.value.content[0].type === 'text'
-          ? translationResponse.value.content[0].text
-          : recipeText;
+      if (translationResult.status === 'fulfilled') {
+        processedRecipeText = translationResult.value;
       } else {
-        console.error('Translation error:', translationResponse.reason);
+        console.error('Translation error:', translationResult.reason);
         return NextResponse.json(
-          { success: false, error: `Translation failed: ${translationResponse.reason?.message || 'Could not translate recipe'}` },
+          { success: false, error: `Translation failed: ${translationResult.reason?.message || 'Could not translate recipe'}` },
           { status: 500 }
         );
       }
@@ -260,21 +252,10 @@ ${recipeText}`,
         );
       }
 
-    } else if (detectedLanguage !== 'en' && detectedLanguage !== 'es') {
-      // Unknown language — translate to English, no bilingual view
+    } else if (detectedLanguage !== 'en') {
+      // A language we do not model — translate to English, no bilingual view.
       try {
-        const translationResponse = await anthropic.messages.create({
-          model: 'claude-sonnet-4-5',
-          max_tokens: 4000,
-          messages: [
-            {
-              role: 'user',
-              content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything.\n\nRecipe to translate:\n${recipeText}`,
-            },
-          ],
-        });
-        processedRecipeText = translationResponse.content[0].type === 'text'
-          ? translationResponse.content[0].text : recipeText;
+        processedRecipeText = await translateRecipeToEnglish(recipeText);
       } catch (error: any) {
         console.error('Translation error:', error);
         return NextResponse.json(
@@ -384,7 +365,10 @@ ${formattedContent}`,
     const recipeDoc: Record<string, any> = {
       title: metadata.title,
       content: formattedContent,
-      language: (isBilingualLanguage || detectedLanguage === 'en' || detectedLanguage === 'es')
+      // A language we model is stored as-is. Anything else was translated to
+      // English above, so 'en' is what the stored content now is.
+      // ('es' is covered by isBilingualLanguage and no longer a special case.)
+      language: (isBilingualLanguage || detectedLanguage === 'en')
         ? detectedLanguage as RecipeLanguage
         : 'en' as RecipeLanguage,
       difficulty: metadata.difficulty || null,
