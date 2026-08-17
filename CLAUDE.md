@@ -185,6 +185,32 @@ No ORM — raw MongoDB driver throughout.
 - **`force-dynamic`**: Root layout exports this to disable static generation globally.
 - **CSS**: Component-scoped styles in `.module.css` files; Tailwind for utilities.
 
+## Design System
+
+Two palettes coexist, matching the two styling systems. Use whichever belongs to
+the file you are editing rather than converting between them.
+
+**CSS custom properties** (`src/app/globals.css`) — the cookbook look used by all
+CSS Modules, and the one to reach for in new UI:
+
+| Token | Value | Use |
+|---|---|---|
+| `--cream` | `#faf6ef` | Page background |
+| `--ink` | `#1a1208` | Body text |
+| `--tomato` | `#c0392b` | Headings, primary accent |
+| `--olive` | `#5a6b2a` | Secondary accent |
+| `--gold` | `#b8860b` | Tertiary accent |
+| `--rule` | `#d4c5a9` | Borders and dividers |
+| `--it-bg` / `--en-bg` | `#f5ede0` / `#eef3e6` | Bilingual column backgrounds |
+
+**Tailwind scales** (`tailwind.config.ts`) — used by components still on utility
+classes: `primary-500` Paprika Red `#E34234`, `secondary-400` Saffron Yellow
+`#F4C430`, `accent-500` Avocado Green `#568203`, `chocolate-800` Dark Chocolate
+`#3B2F2F`.
+
+**Fonts** (loaded in `layout.tsx`): Playfair Display (`--font-playfair`) for
+headings, Crimson (`--font-crimson`) for body and italic taglines.
+
 ## Environment Variables
 
 Copy `.env.example` to `.env`:
