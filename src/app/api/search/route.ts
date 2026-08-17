@@ -71,12 +71,25 @@ export async function GET(request: NextRequest) {
 
     const queryVector = await getQueryEmbedding(query);
 
-    const results = await searchRecipesHybrid(query, queryVector, { cuisine, difficulty, limit });
+    const { results, reranked } = await searchRecipesHybrid(query, queryVector, {
+      cuisine,
+      difficulty,
+      limit,
+    });
+
+    // Split on relevance so the UI can present weak matches as "possibly
+    // related" instead of showing noise as an authoritative result. When the
+    // reranker did not run, scores are not comparable to the threshold and
+    // everything stays in `results`.
+    const strong = results.filter((r) => r.strong);
+    const weak = results.filter((r) => !r.strong);
 
     return NextResponse.json({
       success: true,
       data: {
-        results,
+        results: strong,
+        weakResults: weak,
+        reranked,
         query,
         filters: { cuisine, difficulty },
         pagination: { limit, count: results.length },

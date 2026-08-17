@@ -6,7 +6,7 @@ import { SearchSettings } from './SearchSettings';
 import styles from './SearchBar.module.css';
 
 interface SearchBarProps {
-  onSearchResults?: (results: any[], query: string) => void;
+  onSearchResults?: (results: any[], weakResults: any[], query: string) => void;
   onClearSearch?: () => void;
   isSearchActive?: boolean;
 }
@@ -54,25 +54,27 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
         const errorMessage = data.error || 'Search failed. Please try again.';
         console.error('Search API error:', response.status, errorMessage);
         if (onSearchResults) {
-          onSearchResults([], query.trim());
+          onSearchResults([], [], query.trim());
         }
         alert(`Search error: ${errorMessage}`);
         return;
       }
 
-      if (data.success && data.data.results?.length > 0) {
-        const topResult = data.data.results[0];
+      const strong: any[] = data.data?.results ?? [];
+      const weak: any[] = data.data?.weakResults ?? [];
 
-        if (autoSelectTopResult && topResult.slug) {
-          router.push(`/recipes/${topResult.slug}`);
+      if (data.success && (strong.length > 0 || weak.length > 0)) {
+        // Only jump straight to a result the reranker was confident about.
+        // Auto-navigating to a weak match is worse than showing the list.
+        if (autoSelectTopResult && strong.length > 0 && strong[0].slug) {
+          router.push(`/recipes/${strong[0].slug}`);
         } else if (onSearchResults) {
-          onSearchResults(data.data.results, query.trim());
+          onSearchResults(strong, weak, query.trim());
         } else {
-          console.log('Search results:', data.data.results);
-          alert(`Found ${data.data.results.length} recipes. Results display coming soon!`);
+          console.log('Search results:', strong, 'weak:', weak);
         }
       } else if (onSearchResults) {
-        onSearchResults([], query.trim());
+        onSearchResults([], [], query.trim());
       } else {
         alert('No recipes found. Try a different search term.');
       }

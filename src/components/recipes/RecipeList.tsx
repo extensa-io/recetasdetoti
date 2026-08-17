@@ -18,6 +18,13 @@ interface RecipeListProps {
   /** Search results. `null`/absent means "not searching", i.e. browse mode. */
   recipes?: Recipe[] | null;
   /**
+   * Results that did not clear the relevance threshold. Rendered in a demoted
+   * "possibly related" section so weak matches are never presented as answers.
+   */
+  weakRecipes?: Recipe[] | null;
+  /** The search term, for the no-strong-matches message. */
+  searchQuery?: string;
+  /**
    * The browse list, rendered on the server. When present the list paints with
    * the first response and never fetches, so it survives client JS failing.
    */
@@ -26,6 +33,8 @@ interface RecipeListProps {
 
 export function RecipeList({
   recipes: providedRecipes,
+  weakRecipes,
+  searchQuery,
   initialRecipes,
 }: RecipeListProps = {}) {
   const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>(initialRecipes ?? []);
@@ -99,35 +108,51 @@ export function RecipeList({
     );
   }
 
-  if (recipes.length === 0) {
+  const weak = weakRecipes ?? [];
+
+  if (recipes.length === 0 && weak.length === 0) {
     return (
       <div className={styles.empty}>
-        <p>No recipes found. Import some recipes to get started!</p>
+        <p>
+          {isSearchActive
+            ? `No recipes found for "${searchQuery}".`
+            : 'No recipes found. Import some recipes to get started!'}
+        </p>
       </div>
     );
   }
 
+  const renderItems = (items: Recipe[]) =>
+    items.map((recipe) => {
+      const inSession = sessionOrder.has(recipe.slug);
+      return (
+        <li
+          key={recipe._id}
+          className={`${styles.listItem} ${inSession ? styles.cooking : ''}`}
+        >
+          <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
+            <span className={styles.title}>{recipe.title}</span>
+            {inSession && <span className={styles.cookingBadge}>cooking</span>}
+            {recipe.cuisine && <span className={styles.cuisine}>{recipe.cuisine}</span>}
+          </Link>
+        </li>
+      );
+    });
+
   return (
     <div className={styles.recipeList}>
-      <ul className={styles.list}>
-        {displayRecipes.map((recipe) => {
-          const inSession = sessionOrder.has(recipe.slug);
-          return (
-            <li
-              key={recipe._id}
-              className={`${styles.listItem} ${inSession ? styles.cooking : ''}`}
-            >
-              <Link href={`/recipes/${recipe.slug}`} className={styles.link}>
-                <span className={styles.title}>{recipe.title}</span>
-                {inSession && <span className={styles.cookingBadge}>cooking</span>}
-                {recipe.cuisine && (
-                  <span className={styles.cuisine}>{recipe.cuisine}</span>
-                )}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {recipes.length > 0 && <ul className={styles.list}>{renderItems(displayRecipes)}</ul>}
+
+      {weak.length > 0 && (
+        <>
+          <p className={styles.weakHeading}>
+            {recipes.length === 0
+              ? `No strong matches for "${searchQuery}". Possibly related:`
+              : 'Possibly related'}
+          </p>
+          <ul className={`${styles.list} ${styles.weakList}`}>{renderItems(weak)}</ul>
+        </>
+      )}
     </div>
   );
 }

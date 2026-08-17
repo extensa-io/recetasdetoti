@@ -13,6 +13,30 @@
   gap: 0.75rem;
 }
 
+/*
+ * Weak matches: results the reranker scored below the confidence threshold.
+ * Visibly separated and de-emphasised so they read as suggestions rather than
+ * answers, without hiding them.
+ */
+.weakHeading {
+  margin: 2rem 0 0.75rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-crimson), Georgia, serif;
+  font-style: italic;
+  font-size: 0.9375rem;
+  color: var(--gold);
+}
+
+.weakList {
+  opacity: 0.62;
+}
+
+.weakList:hover,
+.weakList:focus-within {
+  opacity: 1;
+}
+
 .listItem {
   background: #fffdf8;
   border: 1px solid var(--rule, #d4c5a9);

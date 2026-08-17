@@ -10,13 +10,18 @@ vi.mock('@/lib/mongodb', () => ({
   getDb: vi.fn().mockResolvedValue({ collection: mockDbCollection }),
 }));
 
-import { searchRecipesHybrid } from '@/server/models/recipe.model';
+import { searchRecipesHybrid, STRONG_MATCH_THRESHOLD } from '@/server/models/recipe.model';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
 const fakeVector = [0.1, 0.2, 0.3];
 
-const getPipeline = () => mockAggregate.mock.calls[0][0] as any[];
+const getPipeline = (call = 0) => mockAggregate.mock.calls[call][0] as any[];
+
+/** Find a stage by its operator key, so tests survive stage reordering. */
+const getStage = (name: string, call = 0) =>
+  getPipeline(call).find((stage) => name in stage)?.[name];
+
 const getRankFusion = () => getPipeline()[0].$rankFusion;
 const getTextSearch = () => getRankFusion().input.pipelines.text[0].$search;
 const getVectorSearch = () => getRankFusion().input.pipelines.vector[0].$vectorSearch;
@@ -49,7 +54,7 @@ describe('searchRecipesHybrid', () => {
 
   it('projects only the required fields', async () => {
     await searchRecipesHybrid('pasta', fakeVector);
-    const project = getPipeline()[2].$project;
+    const project = getStage('$project');
     expect(project).toMatchObject({
       title: 1,
       slug: 1,
@@ -77,29 +82,88 @@ describe('searchRecipesHybrid', () => {
   });
 
   it('returns the toArray result', async () => {
-    const expected = [{ title: 'Pasta', slug: 'pasta' }];
-    mockToArray.mockResolvedValue(expected);
-    const result = await searchRecipesHybrid('pasta', fakeVector);
-    expect(result).toEqual(expected);
+    mockToArray.mockResolvedValue([{ title: 'Pasta', slug: 'pasta', score: 0.9 }]);
+    const { results } = await searchRecipesHybrid('pasta', fakeVector);
+    expect(results).toEqual([
+      { title: 'Pasta', slug: 'pasta', score: 0.9, strong: true },
+    ]);
+  });
+
+  // ── reranking ──────────────────────────────────────────────────────────────
+
+  it('reranks the fused candidates with a Voyage cross-encoder', async () => {
+    await searchRecipesHybrid('pargo', fakeVector);
+
+    expect(getStage('$rerank')).toMatchObject({
+      model: 'rerank-2.5',
+      query: { text: 'pargo' },
+      path: ['title', 'searchText'],
+    });
+  });
+
+  it('guarantees searchText exists, since $rerank errors on a missing path', async () => {
+    await searchRecipesHybrid('pargo', fakeVector);
+    expect(getStage('$set')).toEqual({ searchText: { $ifNull: ['$searchText', ''] } });
+  });
+
+  it('marks results at or above the threshold as strong', async () => {
+    mockToArray.mockResolvedValue([
+      { title: 'Pargo', slug: 'pargo', score: STRONG_MATCH_THRESHOLD },
+      { title: 'Lentejas', slug: 'lentejas', score: STRONG_MATCH_THRESHOLD - 0.01 },
+    ]);
+
+    const { results, reranked } = await searchRecipesHybrid('pargo', fakeVector);
+
+    expect(reranked).toBe(true);
+    expect(results.map((r) => r.strong)).toEqual([true, false]);
+  });
+
+  it('treats a missing score as weak rather than strong', async () => {
+    mockToArray.mockResolvedValue([{ title: 'X', slug: 'x' }]);
+    const { results } = await searchRecipesHybrid('pargo', fakeVector);
+    expect(results[0].strong).toBe(false);
+  });
+
+  it('skips $rerank when disabled', async () => {
+    await searchRecipesHybrid('pasta', fakeVector, { rerank: false });
+    expect(getStage('$rerank')).toBeUndefined();
+  });
+
+  // $rerank is an Atlas-only Preview feature; search must degrade, not fail.
+  it('falls back to unreranked fusion when $rerank errors', async () => {
+    const spy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockToArray
+      .mockRejectedValueOnce(new Error('$rerank is not enabled'))
+      .mockResolvedValueOnce([{ title: 'Pasta', slug: 'pasta', score: 0.03 }]);
+
+    const { results, reranked } = await searchRecipesHybrid('pasta', fakeVector);
+
+    expect(reranked).toBe(false);
+    expect(mockAggregate).toHaveBeenCalledTimes(2);
+    expect(getStage('$rerank', 1)).toBeUndefined();
+    // Fusion scores are rank-derived and not comparable to the threshold, so
+    // nothing is demoted on the fallback path despite the low score.
+    expect(results[0].strong).toBe(true);
+    spy.mockRestore();
   });
 
   // ── limit ──────────────────────────────────────────────────────────────────
 
   it('respects the limit option in the $limit stage', async () => {
     await searchRecipesHybrid('pasta', fakeVector, { limit: 5 });
-    expect(getPipeline()[1]).toEqual({ $limit: 5 });
+    expect(getStage('$limit')).toBe(5);
   });
 
   it('defaults limit to 10', async () => {
     await searchRecipesHybrid('pasta', fakeVector);
-    expect(getPipeline()[1]).toEqual({ $limit: 10 });
+    expect(getStage('$limit')).toBe(10);
   });
 
   it('over-fetches candidates inside sub-pipelines relative to limit', async () => {
     await searchRecipesHybrid('pasta', fakeVector, { limit: 5 });
-    // innerLimit = max(5*3, 30) = 30
-    expect(getVectorSearch().limit).toBe(30);
-    expect(getPipeline()[0].$rankFusion.input.pipelines.text[1].$limit).toBe(30);
+    // innerLimit = max(5*6, 60) = 60
+    expect(getVectorSearch().limit).toBe(60);
+    expect(getPipeline()[0].$rankFusion.input.pipelines.text[1].$limit).toBe(60);
   });
 
   // ── wildcard term generation ───────────────────────────────────────────────

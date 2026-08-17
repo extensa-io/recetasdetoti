@@ -45,6 +45,7 @@ npm run test:coverage
 # Admin scripts (require running MongoDB)
 npm run import-recipes   # bulk import from assets/md/*.md
 npm run reembed-recipes  # re-embed all recipes + rebuild vector index (--dry-run to preview)
+npm run eval-search      # relevance metrics on a labelled query set (--baseline, --verbose)
 npm run clear-recipes    # delete all recipes
 npm run setup-admin      # approve + set admin for nestor.daza@gmail.com
 
@@ -118,7 +119,7 @@ All routes under `src/app/api/`. All except `/api/health` require an authenticat
 | `/api/recipes/[slug]/progress` | GET/POST/DELETE | Any | Manage ingredient/step progress |
 | `/api/recipes/extract-from-image` | POST | Admin | Claude Vision extracts recipe text from 1–5 images |
 | `/api/recipes/extract-from-url` | POST | Admin | Fetch URL, strip HTML, extract recipe text via Claude |
-| `/api/search` | GET | Any | Hybrid search (`?q=`, `cuisine=`, `difficulty=`, `limit=`) |
+| `/api/search` | GET | Any | Hybrid search + rerank (`?q=`, `cuisine=`, `difficulty=`, `limit=`); returns `results` (strong) + `weakResults` |
 | `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
 | `/api/share/email` | POST | Any | Send recipe share email via Brevo (HTML-escaped, URL must be same-origin, rate-limited) |
 | `/api/user/search-preferences` | GET/POST | Any | Manage `autoSelectTopResult` preference |
@@ -145,13 +146,45 @@ Four sequential Claude calls + one Voyage call:
 - `numCandidates` for vector search is capped at 1000
 - Returns 503 with descriptive error when indexes missing or Atlas not supported
 
-**Known limitation**: `$rankFusion` has no relevance floor, so the vector
-sub-pipeline always contributes its full `innerLimit` of nearest neighbours no
-matter how weak the match. Weak-but-nonzero results therefore pad the tail of
-every result set. Fixing this needs a reranker plus a score cutoff after fusion,
-and note that `{ $meta: 'searchScore' }` is not valid after `$rankFusion` — use
-`scoreDetails: true` with `{ $meta: 'scoreDetails' }`, or `$scoreFusion` when you
-want thresholdable normalised scores.
+### Reranking and Relevance
+
+`$rankFusion` scores purely by rank, so its vector sub-pipeline contributes its
+full candidate list however weak the matches are, and RRF has no way to express
+"none of these are any good". A Voyage cross-encoder supplies that judgement via
+the **`$rerank`** stage, which runs after fusion inside the same pipeline.
+
+- Model `rerank-2.5` (multilingual), `path: ['title', 'searchText']`
+- The candidate pool is deliberately wide (`innerLimit` 60): a cross-encoder can
+  only reorder what it is given, so over-fetching helps rather than hurts
+- `$rerank` errors if a `path` field is missing, hence the `$set`/`$ifNull` on
+  `searchText` before it
+- Read the rerank score with `{ $meta: 'score' }`. Do **not** use
+  `{ $meta: 'searchScore' }` — that is only valid directly after `$search` and
+  silently yields nothing after `$rankFusion`, which is how an earlier ranking
+  regression went unnoticed
+
+`STRONG_MATCH_THRESHOLD` (0.55, in `recipe.model.ts`) splits results into strong
+and weak. Measured on this corpus: irrelevant results score 0.42–0.48, genuine
+matches 0.59+, and a query with no answer in the collection tops out near 0.44 so
+nothing clears the bar. `GET /api/search` returns strong matches in `results` and
+the rest in `weakResults`; the UI renders the latter under "Possibly related" at
+reduced opacity, and `autoSelectTopResult` only fires on a strong match.
+
+**`$rerank` is an Atlas-only Preview feature** requiring MongoDB 8.3+ and the
+`$rerank` Project Setting enabled (Atlas covers the Voyage cost; no key needed in
+this repo). It does **not** work on Atlas Local, so `npm run docker` and local dev
+run the unreranked fallback and local relevance will not match production. The
+fallback triggers on the error itself rather than on config, so a Preview change
+degrades relevance instead of taking search down. `reranked` in the API response
+says which path ran.
+
+Never tune any of this by feel — run the harness:
+
+```bash
+npm run eval-search              # 32 labelled queries, current pipeline
+npm run eval-search -- --baseline  # without $rerank, for comparison
+npm run eval-search -- --verbose   # per-query results
+```
 
 ### Embeddings
 

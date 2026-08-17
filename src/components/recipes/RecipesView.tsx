@@ -23,13 +23,23 @@ interface RecipesViewProps {
 export function RecipesView({ initialRecipes }: RecipesViewProps) {
   const { data: session } = useSession();
   const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
+  const [weakResults, setWeakResults] = useState<SearchResult[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const handleSearchResults = (results: SearchResult[], query: string) => {
+  const handleSearchResults = (
+    results: SearchResult[],
+    weak: SearchResult[],
+    query: string
+  ) => {
     setSearchResults(results);
+    setWeakResults(weak);
+    setSearchQuery(query);
   };
 
   const handleClearSearch = () => {
     setSearchResults(null);
+    setWeakResults([]);
+    setSearchQuery('');
   };
 
   // Check if user is admin
@@ -42,7 +52,12 @@ export function RecipesView({ initialRecipes }: RecipesViewProps) {
         onClearSearch={handleClearSearch}
         isSearchActive={searchResults !== null}
       />
-      <RecipeList recipes={searchResults} initialRecipes={initialRecipes} />
+      <RecipeList
+        recipes={searchResults}
+        weakRecipes={searchResults !== null ? weakResults : null}
+        searchQuery={searchQuery}
+        initialRecipes={initialRecipes}
+      />
       {isAdmin && <AddRecipeButton />}
     </>
   );

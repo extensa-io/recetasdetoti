@@ -19,7 +19,8 @@
     "clear-recipes": "tsx --env-file=.env scripts/clear-recipes.ts",
     "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts",
     "reembed-recipes": "tsx --env-file=.env scripts/reembed-recipes.ts",
-    "prepare": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push"
+    "prepare": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push",
+    "eval-search": "tsx --env-file=.env scripts/eval-search.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.29.0",

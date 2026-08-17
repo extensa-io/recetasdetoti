@@ -101,8 +101,62 @@ export async function listRecipes(): Promise<RecipeListItem[]> {
   }));
 }
 
+/** Voyage cross-encoder used by the `$rerank` stage. Multilingual. */
+const RERANK_MODEL = 'rerank-2.5';
+
 /**
- * Hybrid Search - Combines vector search and full-text search using $scoreFusion.
+ * Rerank score at or above which a result is presented as a confident match.
+ *
+ * Measured against this corpus: irrelevant results cluster at 0.42–0.48 while
+ * genuine matches score 0.59+ (usually 0.7+). A query with no real answer in the
+ * collection tops out around 0.44, so nothing clears the bar — which is the
+ * correct outcome rather than a failure.
+ *
+ * Results below this are returned but flagged `strong: false` so the UI can
+ * demote them instead of presenting noise as an authoritative hit.
+ */
+export const STRONG_MATCH_THRESHOLD = 0.55;
+
+export interface HybridSearchResult {
+  _id: ObjectId;
+  title: string;
+  slug: string;
+  difficulty?: string;
+  cuisine?: string;
+  rating?: number;
+  reviewCount?: number;
+  /** Rerank relevance score when reranked; fusion score otherwise. */
+  score?: number;
+  /** True when `score` cleared STRONG_MATCH_THRESHOLD. Always true unreranked. */
+  strong: boolean;
+}
+
+export interface HybridSearchResponse {
+  results: HybridSearchResult[];
+  /**
+   * Whether `$rerank` ran. False means scores are raw fusion scores, which are
+   * not comparable to STRONG_MATCH_THRESHOLD, so nothing gets demoted.
+   */
+  reranked: boolean;
+}
+
+/**
+ * Hybrid Search — combines vector and full-text search via `$rankFusion`, then
+ * reorders the fused candidates with a Voyage cross-encoder via `$rerank`.
+ *
+ * The reranker is what makes results trustworthy. `$rankFusion` scores purely by
+ * rank, so its vector sub-pipeline contributes its full candidate list no matter
+ * how weak the matches are; on a small collection that means a large fraction of
+ * the database is injected into every result set. Reciprocal rank fusion has no
+ * notion of "none of these are any good", so a cross-encoder has to supply it.
+ *
+ * `$rerank` is an Atlas-only Preview feature (MongoDB 8.3+) and requires the
+ * $rerank Project Setting to be enabled. When it is unavailable — local dev,
+ * Atlas Local via `npm run docker`, a disabled toggle, or a Preview API change —
+ * this falls back to unreranked fusion rather than failing the search. The
+ * fallback is triggered by the error itself, not by configuration, so a Preview
+ * change degrades relevance instead of taking search down.
+ *
  * Requires: recipe_vector_index and recipe_search_index on MongoDB Atlas 8.0+
  */
 export async function searchRecipesHybrid(
@@ -112,13 +166,17 @@ export async function searchRecipesHybrid(
     limit?: number;
     cuisine?: string;
     difficulty?: string;
+    /** Set false to skip `$rerank` (used by the eval harness for baselines). */
+    rerank?: boolean;
   } = {}
-) {
+): Promise<HybridSearchResponse> {
   const collection = await getRecipeCollection();
-  const { limit = 10, cuisine, difficulty } = options;
+  const { limit = 10, cuisine, difficulty, rerank = true } = options;
 
-  // Over-fetch inside each sub-pipeline so fusion has enough candidates.
-  const innerLimit = Math.max(limit * 3, 30);
+  // Over-fetch so fusion has enough candidates. A cross-encoder makes a larger
+  // pool helpful rather than harmful — it can only reorder what it is given —
+  // so this is deliberately wider than the unreranked pipeline needed.
+  const innerLimit = Math.max(limit * 6, 60);
   // ANN candidate pool, capped so large `limit` values don't blow up the scan.
   const numCandidates = Math.min(innerLimit * 10, 1000);
 
@@ -146,7 +204,7 @@ export async function searchRecipesHybrid(
         }
       : {};
 
-  const pipeline: any[] = [
+  const fusionStages: any[] = [
     {
       $rankFusion: {
         input: {
@@ -198,21 +256,80 @@ export async function searchRecipesHybrid(
         },
       },
     },
-    { $limit: limit },
-    {
-      $project: {
-        title: 1,
-        slug: 1,
-        difficulty: 1,
-        cuisine: 1,
-        rating: 1,
-        reviewCount: 1,
-        score: { $meta: 'searchScore' },
-        'embedding.model': 1,
-        'embedding.createdAt': 1,
-      },
-    },
   ];
 
-  return collection.aggregate(pipeline).toArray();
+  const projection = {
+    $project: {
+      title: 1,
+      slug: 1,
+      difficulty: 1,
+      cuisine: 1,
+      rating: 1,
+      reviewCount: 1,
+      score: 1,
+      'embedding.model': 1,
+      'embedding.createdAt': 1,
+    },
+  };
+
+  // `$rerank` errors outright if a `path` field is missing from any input
+  // document, so guarantee searchText exists. Recipes created before
+  // buildSearchText was introduced may not have it.
+  const rerankStages = [
+    { $set: { searchText: { $ifNull: ['$searchText', ''] } } },
+    {
+      $rerank: {
+        model: RERANK_MODEL,
+        query: { text: query },
+        path: ['title', 'searchText'],
+        numDocsToRerank: innerLimit,
+      },
+    },
+    // $rerank replaces $meta score with its own relevance score.
+    { $addFields: { score: { $meta: 'score' } } },
+    { $limit: limit },
+    projection,
+  ];
+
+  // Note: the fused score is NOT read via { $meta: 'searchScore' } — that is only
+  // valid directly after $search and silently yields nothing after $rankFusion,
+  // which is how the previous ranking regression went unnoticed.
+  const unrankedStages = [
+    { $addFields: { score: { $meta: 'score' } } },
+    { $limit: limit },
+    projection,
+  ];
+
+  if (rerank) {
+    try {
+      const docs = (await collection
+        .aggregate([...fusionStages, ...rerankStages])
+        .toArray()) as HybridSearchResult[];
+
+      return {
+        results: docs.map((doc) => ({
+          ...doc,
+          strong: (doc.score ?? 0) >= STRONG_MATCH_THRESHOLD,
+        })),
+        reranked: true,
+      };
+    } catch (error) {
+      // Preview feature: degrade to unreranked fusion rather than failing search.
+      console.warn(
+        '$rerank unavailable, falling back to unreranked hybrid search:',
+        error instanceof Error ? error.message : error
+      );
+    }
+  }
+
+  const docs = (await collection
+    .aggregate([...fusionStages, ...unrankedStages])
+    .toArray()) as HybridSearchResult[];
+
+  // Fusion scores are rank-derived and not comparable to the rerank threshold,
+  // so nothing is demoted on this path.
+  return {
+    results: docs.map((doc) => ({ ...doc, strong: true })),
+    reranked: false,
+  };
 }

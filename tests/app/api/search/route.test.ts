@@ -32,8 +32,8 @@ const fakeSession = {
 };
 const fakeEmbedding = { embedding: [0.1, 0.2, 0.3], tokens: 3 };
 const fakeResults = [
-  { title: 'Pasta al Pomodoro', slug: 'pasta_al_pomodoro', score: 0.9 },
-  { title: 'Spaghetti Puttanesca', slug: 'spaghetti_puttanesca', score: 0.8 },
+  { title: 'Pasta al Pomodoro', slug: 'pasta_al_pomodoro', score: 0.9, strong: true },
+  { title: 'Spaghetti Puttanesca', slug: 'spaghetti_puttanesca', score: 0.8, strong: true },
 ];
 
 // ── tests ──────────────────────────────────────────────────────────────────────
@@ -101,7 +101,7 @@ describe('GET /api/search', () => {
   it('returns results on successful search', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue(fakeResults);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: fakeResults, reranked: true });
 
     const res = await GET(makeRequest({ q: 'pasta' }));
     expect(res.status).toBe(200);
@@ -112,10 +112,44 @@ describe('GET /api/search', () => {
     expect(body.data.pagination.count).toBe(2);
   });
 
+  // The reported bug: weak matches must not sit alongside confident ones.
+  it('separates weak matches from strong ones', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({
+      results: [
+        { title: 'Pargo Rojo', slug: 'pargo_rojo', score: 0.71, strong: true },
+        { title: 'Lentejas', slug: 'lentejas', score: 0.44, strong: false },
+      ],
+      reranked: true,
+    });
+
+    const res = await GET(makeRequest({ q: 'pargo' }));
+    const body = await res.json();
+
+    expect(body.data.results.map((r: any) => r.slug)).toEqual(['pargo_rojo']);
+    expect(body.data.weakResults.map((r: any) => r.slug)).toEqual(['lentejas']);
+    expect(body.data.reranked).toBe(true);
+    // count reflects everything retrieved, not just the strong subset
+    expect(body.data.pagination.count).toBe(2);
+  });
+
+  it('reports when the reranker did not run', async () => {
+    mockAuth.mockResolvedValue(fakeSession);
+    mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: fakeResults, reranked: false });
+
+    const res = await GET(makeRequest({ q: 'pasta' }));
+    const body = await res.json();
+
+    expect(body.data.reranked).toBe(false);
+    expect(body.data.weakResults).toEqual([]);
+  });
+
   it('returns empty results array when nothing matches', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     const res = await GET(makeRequest({ q: 'xyz_nonexistent' }));
     expect(res.status).toBe(200);
@@ -128,7 +162,7 @@ describe('GET /api/search', () => {
   it('passes cuisine and difficulty filters to hybrid search', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     await GET(makeRequest({ q: 'pasta', cuisine: 'Italian', difficulty: 'easy' }));
 
@@ -142,7 +176,7 @@ describe('GET /api/search', () => {
   it('echoes query and filters in the response', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     const res = await GET(makeRequest({ q: 'putta', cuisine: 'Italian' }));
     const body = await res.json();
@@ -154,7 +188,7 @@ describe('GET /api/search', () => {
   it('caps limit at 100', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     await GET(makeRequest({ q: 'pasta', limit: '999' }));
 
@@ -168,7 +202,7 @@ describe('GET /api/search', () => {
   it('defaults limit to 10', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     await GET(makeRequest({ q: 'pasta' }));
 
@@ -182,7 +216,7 @@ describe('GET /api/search', () => {
   it('generates an embedding from the query before searching', async () => {
     mockAuth.mockResolvedValue(fakeSession);
     mockGenerateQueryEmbedding.mockResolvedValue(fakeEmbedding);
-    mockSearchRecipesHybrid.mockResolvedValue([]);
+    mockSearchRecipesHybrid.mockResolvedValue({ results: [], reranked: true });
 
     await GET(makeRequest({ q: 'puttanesca' }));
 
