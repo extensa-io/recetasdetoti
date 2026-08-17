@@ -2,6 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
+import { getLanguageUi } from '@/lib/languages';
 import styles from './BilingualRecipeContent.module.css';
 
 interface BilingualRecipeContentProps {
@@ -14,17 +15,11 @@ interface BilingualRecipeContentProps {
   cookTime?: string | null;
 }
 
-const LANG_FLAGS: Record<string, string> = {
-  it: '🇮🇹', fr: '🇫🇷', pt: '🇧🇷',
-};
-
-const LANG_LABELS: Record<string, string> = {
-  it: 'Italiano', fr: 'Français', pt: 'Português',
-};
-
-const DIVIDER_ICONS: Record<string, string> = {
-  it: '🍝', fr: '🥐', pt: '🫘',
-};
+/** "Ingredientes · Ingredients", but just "Ingredients" when the two collide. */
+function bilingualLabel(original: string, english: string) {
+  const sep = '\u00a0\u00b7\u00a0';
+  return original === english ? english : `${original}${sep}${english}`;
+}
 
 /** Renders a step's original text with vocab words highlighted as tooltips */
 function StepWithVocab({
@@ -93,9 +88,7 @@ export function BilingualRecipeContent({
     });
   }, []);
 
-  const flag = LANG_FLAGS[language] ?? '🌐';
-  const langLabel = LANG_LABELS[language] ?? language.toUpperCase();
-  const dividerIcon = DIVIDER_ICONS[language] ?? '🍴';
+  const ui = getLanguageUi(language);
 
   const meta = [
     cuisine && cuisine,
@@ -111,7 +104,7 @@ export function BilingualRecipeContent({
       <h1 className={styles.title}>{title}</h1>
 
       <div className={styles.divider}>
-        <span className={styles.dividerIcon}>{dividerIcon}</span>
+        <span className={styles.dividerIcon}>{ui.dividerIcon}</span>
       </div>
 
       {meta.length > 0 && (
@@ -120,13 +113,13 @@ export function BilingualRecipeContent({
 
       {/* Ingredients */}
       <p className={styles.sectionLabel}>
-        Ingredienti &nbsp;·&nbsp; Ingredients
+        {bilingualLabel(ui.ingredients, 'Ingredients')}
         {servings && <> &nbsp;·&nbsp; {servings} servings</>}
       </p>
 
       <div className={styles.ingredientsGrid}>
         <div className={`${styles.ingCol} ${styles.ingColOrig}`}>
-          <p className={styles.colHeader}>{flag} {langLabel}</p>
+          <p className={styles.colHeader}>{ui.flag} {ui.nativeName}</p>
           <ul className={styles.ingList}>
             {bilingualData.ingredients.map((ing, i) => (
               <li
@@ -163,7 +156,7 @@ export function BilingualRecipeContent({
 
       {/* Steps */}
       <div className={styles.stepsContainer}>
-        <p className={styles.sectionLabel}>Preparazione &nbsp;·&nbsp; Method</p>
+        <p className={styles.sectionLabel}>{bilingualLabel(ui.method, 'Method')}</p>
 
         {bilingualData.steps.map((step, i) => (
           <div
@@ -197,7 +190,7 @@ export function BilingualRecipeContent({
       {bilingualData.vocabLegend.length > 0 && (
         <div className={styles.legend}>
           <h3 className={styles.legendTitle}>
-            📖 Vocabolario chiave &nbsp;·&nbsp; Key vocabulary
+            📖 {bilingualLabel(ui.vocabulary, 'Key vocabulary')}
           </h3>
           <div className={styles.vocabGrid}>
             {bilingualData.vocabLegend.map((entry, i) => (
