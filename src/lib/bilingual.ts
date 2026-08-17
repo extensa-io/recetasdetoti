@@ -72,6 +72,71 @@ Rules:
 }
 
 /**
+ * Detect a recipe's language with Claude rather than keyword heuristics.
+ *
+ * Use this anywhere the answer determines whether content gets rewritten. The
+ * heuristic below is fine for labelling but too crude to translate on: it cannot
+ * tell an English recipe full of Italian ingredient names from an Italian one.
+ *
+ * Returns 'other' for a language the app does not model, so callers can skip
+ * rather than mistranslate.
+ */
+export async function detectLanguageWithAI(
+  title: string,
+  content: string
+): Promise<RecipeLanguage | 'other'> {
+  const response = await anthropic.messages.create({
+    model: 'claude-sonnet-4-5',
+    max_tokens: 16,
+    messages: [
+      {
+        role: 'user',
+        content: `What language is the BODY of this recipe written in?
+
+Judge by the ingredient lines and the preparation steps. Ignore the title, which
+is often a foreign dish name in an otherwise English recipe. Ignore English
+section headers such as "## Ingredients" — those are added by our formatter and
+say nothing about the recipe's language.
+
+Answer with exactly one code and nothing else: it, fr, pt, es, en, or other.
+
+TITLE: ${title}
+
+BODY:
+${content.slice(0, 6000)}`,
+      },
+    ],
+  });
+
+  const raw = response.content[0].type === 'text' ? response.content[0].text.trim().toLowerCase() : '';
+  const match = raw.match(/\b(it|fr|pt|es|en|other)\b/);
+  return (match?.[1] ?? 'other') as RecipeLanguage | 'other';
+}
+
+/**
+ * Translate a recipe to English, preserving structure and detail.
+ *
+ * Shared so the prompt lives in one place. `POST /api/recipes` still inlines its
+ * own copy of this prompt and should be migrated to this function.
+ */
+export async function translateRecipeToEnglish(text: string): Promise<string> {
+  const response = await anthropic.messages.create({
+    model: 'claude-sonnet-4-5',
+    max_tokens: 8000,
+    messages: [
+      {
+        role: 'user',
+        content: `Translate the following recipe to English. Preserve the exact structure, formatting, and all details. Only translate the text, do not add or remove anything. Do not translate the recipe's title if it is a proper dish name — leave it as written.\n\nRecipe to translate:\n${text}`,
+      },
+    ],
+  });
+
+  const translated = response.content[0].type === 'text' ? response.content[0].text.trim() : '';
+  if (!translated) throw new Error('Translation returned empty text');
+  return translated;
+}
+
+/**
  * Language markers, scored rather than matched first-wins.
  *
  * Every term here must be unambiguous: it must not be an English word, and it

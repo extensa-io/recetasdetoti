@@ -20,7 +20,8 @@
     "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts",
     "reembed-recipes": "tsx --env-file=.env scripts/reembed-recipes.ts",
     "prepare": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push",
-    "eval-search": "tsx --env-file=.env scripts/eval-search.ts"
+    "eval-search": "tsx --env-file=.env scripts/eval-search.ts",
+    "repair-languages": "tsx --env-file=.env scripts/repair-recipe-languages.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.29.0",
