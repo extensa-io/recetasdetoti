@@ -101,6 +101,82 @@ export async function listRecipes(): Promise<RecipeListItem[]> {
   }));
 }
 
+export interface RecipeSuggestion {
+  _id: string;
+  slug: string;
+  title: string;
+  cuisine?: string;
+}
+
+/**
+ * Title prefix suggestions for as-you-type search.
+ *
+ * Deliberately cheap: a single `$search` autocomplete query against the
+ * edgeGram mapping on `title`. No query embedding, no `$rankFusion` and no
+ * `$rerank` — this fires on every keystroke, so it must not call Voyage or a
+ * cross-encoder. Full hybrid search still runs when the user submits.
+ *
+ * Matches titles only. Suggestions should be dish names the user can recognise
+ * and pick, not fragments of instructions.
+ */
+export async function suggestRecipes(
+  prefix: string,
+  limit = 8
+): Promise<RecipeSuggestion[]> {
+  const query = prefix.trim();
+  if (query.length < 2) return [];
+
+  const collection = await getRecipeCollection();
+
+  const docs = await collection
+    .aggregate([
+      {
+        $search: {
+          index: 'recipe_search_index',
+          // Two clauses, not one fuzzy clause. A single fuzzy autocomplete ranks
+          // by relevance that treats a one-edit match as good as an exact
+          // prefix, which put "Chicken Parm" above "Pargo Rojo" for "parg" and
+          // "Crab Cakes" above "Spaghetti Carbonara" for "carb". Boosting the
+          // exact-prefix clause keeps typo tolerance as a fallback rather than a
+          // competitor.
+          compound: {
+            should: [
+              {
+                autocomplete: {
+                  query,
+                  path: 'title',
+                  tokenOrder: 'sequential',
+                  score: { boost: { value: 5 } },
+                },
+              },
+              {
+                autocomplete: {
+                  query,
+                  path: 'title',
+                  tokenOrder: 'sequential',
+                  // prefixLength keeps the first character exact, so suggestions
+                  // stay predictable while typing.
+                  fuzzy: { maxEdits: 1, prefixLength: 1 },
+                },
+              },
+            ],
+            minimumShouldMatch: 1,
+          },
+        },
+      },
+      { $limit: limit },
+      { $project: { _id: 1, slug: 1, title: 1, cuisine: 1 } },
+    ])
+    .toArray();
+
+  return docs.map((doc) => ({
+    _id: doc._id.toString(),
+    slug: doc.slug,
+    title: doc.title,
+    cuisine: doc.cuisine,
+  }));
+}
+
 /** Voyage cross-encoder used by the `$rerank` stage. Multilingual. */
 const RERANK_MODEL = 'rerank-2.5';
 

@@ -2,6 +2,55 @@
   width: 100%;
   max-width: 800px;
   margin: 0 auto 2rem;
+  /* Anchors the absolutely positioned suggestions dropdown. */
+  position: relative;
+}
+
+/* ── as-you-type suggestions ─────────────────────────────────────────────── */
+
+.suggestions {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  list-style: none;
+  margin: 0;
+  padding: 0.25rem;
+  background: var(--cream);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(26, 18, 8, 0.14);
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.suggestion {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.suggestionActive {
+  background: var(--it-bg);
+}
+
+.suggestionTitle {
+  font-family: var(--font-crimson), Georgia, serif;
+  font-size: 1rem;
+  color: var(--ink);
+}
+
+.suggestionCuisine {
+  flex-shrink: 0;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-style: italic;
+  font-size: 0.8125rem;
+  color: var(--gold);
 }
 
 .searchWrapper {

@@ -121,6 +121,7 @@ All routes under `src/app/api/`. All except `/api/health` require an authenticat
 | `/api/recipes/extract-from-image` | POST | Admin | Claude Vision extracts recipe text from 1–5 images |
 | `/api/recipes/extract-from-url` | POST | Admin | Fetch URL, strip HTML, extract recipe text via Claude |
 | `/api/search/click` | POST | Any | Attribute a result click to a logged search |
+| `/api/search/suggest` | GET | Any | Title prefix suggestions for as-you-type (`?q=`, `limit=`) |
 | `/api/search` | GET | Any | Hybrid search + rerank (`?q=`, `cuisine=`, `difficulty=`, `limit=`); returns `results` (strong) + `weakResults` |
 | `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
 | `/api/share/email` | POST | Any | Send recipe share email via Brevo (HTML-escaped, URL must be same-origin, rate-limited) |
@@ -191,6 +192,41 @@ npm run eval-search -- --verbose   # per-query results
 The harness labels are hand-written, so treat `forbidden` and `no-answer` as hard
 gates and `false-strong` as soft signal. Real usage is the better source: see
 Search Logging below.
+
+### As-You-Type Suggestions
+
+`GET /api/search/suggest` powers the dropdown in `SearchBar`. It is deliberately
+cheap and shares nothing with hybrid search: one `$search` autocomplete query
+against an edgeGram mapping on `title`, with **no embedding call, no
+`$rankFusion` and no `$rerank`**. It fires on keystrokes, so it must never invoke
+Voyage or a cross-encoder. Measured ~140ms per query.
+
+- `title` carries two mappings on the same path in `recipe_search_index`: the
+  standard analyzer for full-text, and `autocomplete` (edgeGram, minGrams 2,
+  maxGrams 15, `foldDiacritics: true`). Atlas accepts an array of types per
+  field, so no duplicate field is needed. Diacritic folding is why "champin"
+  finds "Champiñones".
+- The query uses **two** clauses: an exact-prefix `autocomplete` boosted 5x, plus
+  a `fuzzy` one as fallback. A single fuzzy clause treats a one-edit match as
+  well as an exact prefix, which ranked "Chicken Parm" above "Pargo Rojo" for
+  "parg" and "Crab Cakes" above "Spaghetti Carbonara" for "carb".
+- Suggestions match **titles only** — they should be dish names a user can
+  recognise, not fragments of instructions.
+- Suggestions are **not** written to `searchlogs`: logging every prefix would bury
+  real queries under "p", "pa", "par".
+- Errors return an empty list rather than a failure, so the dropdown never has to
+  render an error state mid-typing.
+
+Client behaviour (`SearchBar.tsx`): 140ms debounce, minimum 2 characters, a
+sequence guard so a slow response for "par" cannot overwrite newer results for
+"pargo", arrow-key navigation with `aria-activedescendant`, Escape to dismiss, and
+`onMouseDown` rather than `onClick` because the outside-click handler closes the
+dropdown before a click would fire. Selecting a suggestion navigates straight to
+the recipe; plain Enter still runs the full hybrid search.
+
+Note `scripts/create-atlas-indexes.ts` now **updates** `recipe_search_index` in
+place when it already exists, rather than skipping. Skipping meant a mapping added
+after the index was first created never took effect.
 
 ### Search Logging
 

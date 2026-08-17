@@ -14,52 +14,76 @@ async function createAtlasIndexes() {
     const db = await getDb();
     const recipesCollection = db.collection('recipes');
 
-    // 1. Create Atlas Search Index for full-text search
+    // 1. Create (or update) the Atlas Search index for full-text search
     console.log('📝 Creating Atlas Search index for full-text search...');
+
+    const searchIndexDefinition = {
+      mappings: {
+        dynamic: false,
+        fields: {
+          // `title` carries two mappings on the same path: the standard analyzer
+          // for full-text matching, and an autocomplete (edgeGram) mapping that
+          // powers as-you-type suggestions. Atlas accepts an array of types per
+          // field, so no duplicate field is needed.
+          title: [
+            {
+              type: 'string',
+              analyzer: 'lucene.standard',
+            },
+            {
+              type: 'autocomplete',
+              tokenization: 'edgeGram',
+              // 2 is the shortest prefix worth querying; 15 covers long dish
+              // names without inflating the index with useless long grams.
+              minGrams: 2,
+              maxGrams: 15,
+              // Lets "champinones" match "Champiñones" and "pate" match "Paté"
+              // in the suggestion path, which matters for a bilingual corpus.
+              foldDiacritics: true,
+            },
+          ],
+          content: {
+            type: 'string',
+            analyzer: 'lucene.standard',
+          },
+          searchText: {
+            type: 'string',
+            analyzer: 'lucene.standard',
+          },
+          tags: {
+            type: 'string',
+            analyzer: 'lucene.keyword',
+          },
+          cuisine: {
+            type: 'string',
+            analyzer: 'lucene.keyword',
+          },
+          difficulty: {
+            type: 'string',
+            analyzer: 'lucene.keyword',
+          },
+          category: {
+            type: 'string',
+            analyzer: 'lucene.keyword',
+          },
+        },
+      },
+    };
 
     try {
       await recipesCollection.createSearchIndex({
         name: 'recipe_search_index',
-        definition: {
-          mappings: {
-            dynamic: false,
-            fields: {
-              title: {
-                type: 'string',
-                analyzer: 'lucene.standard',
-              },
-              content: {
-                type: 'string',
-                analyzer: 'lucene.standard',
-              },
-              searchText: {
-                type: 'string',
-                analyzer: 'lucene.standard',
-              },
-              tags: {
-                type: 'string',
-                analyzer: 'lucene.keyword',
-              },
-              cuisine: {
-                type: 'string',
-                analyzer: 'lucene.keyword',
-              },
-              difficulty: {
-                type: 'string',
-                analyzer: 'lucene.keyword',
-              },
-              category: {
-                type: 'string',
-                analyzer: 'lucene.keyword',
-              },
-            },
-          },
-        },
+        definition: searchIndexDefinition,
       });
       console.log('✅ Atlas Search index created successfully!');
     } catch (error: any) {
       if (error.codeName === 'IndexAlreadyExists' || error.message?.includes('already exists')) {
-        console.log('ℹ️  Atlas Search index already exists');
+        // The index exists but its definition may be stale — the autocomplete
+        // mapping was added after the index was first created. Update in place
+        // rather than skipping, otherwise suggestions silently never work.
+        console.log('ℹ️  Atlas Search index exists — updating its definition');
+        await recipesCollection.updateSearchIndex('recipe_search_index', searchIndexDefinition);
+        console.log('✅ Atlas Search index definition updated (rebuilds asynchronously)');
       } else {
         throw error;
       }

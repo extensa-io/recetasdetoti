@@ -1,9 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { SearchSettings } from './SearchSettings';
 import styles from './SearchBar.module.css';
+
+interface Suggestion {
+  _id: string;
+  slug: string;
+  title: string;
+  cuisine?: string;
+}
+
+/** Long enough to avoid a request per keystroke, short enough to feel live. */
+const SUGGEST_DEBOUNCE_MS = 140;
+const SUGGEST_MIN_CHARS = 2;
 
 interface SearchBarProps {
   onSearchResults?: (
@@ -23,6 +34,19 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
   const [showSettings, setShowSettings] = useState(false);
   const [autoSelectTopResult, setAutoSelectTopResult] = useState(false);
 
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  /** Index into `suggestions` for keyboard navigation; -1 means nothing active. */
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const containerRef = useRef<HTMLDivElement>(null);
+  /**
+   * Guards against out-of-order responses: a slow request for "par" must not
+   * overwrite the suggestions for "pargo" typed after it.
+   */
+  const requestSeq = useRef(0);
+  /** Set while selecting a suggestion, so the debounce effect does not refetch. */
+  const suppressFetch = useRef(false);
+
   useEffect(() => {
     async function loadPreferences() {
       try {
@@ -38,8 +62,96 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
     loadPreferences();
   }, [showSettings]);
 
+  // Debounced suggestion fetch.
+  useEffect(() => {
+    if (suppressFetch.current) {
+      suppressFetch.current = false;
+      return;
+    }
+
+    const term = query.trim();
+    if (term.length < SUGGEST_MIN_CHARS) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      setActiveIndex(-1);
+      return;
+    }
+
+    const seq = ++requestSeq.current;
+    const timer = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search/suggest?q=${encodeURIComponent(term)}`);
+        const data = await res.json();
+        // Ignore a response that a newer keystroke has already superseded.
+        if (seq !== requestSeq.current) return;
+
+        const next: Suggestion[] = data?.data?.suggestions ?? [];
+        setSuggestions(next);
+        setShowSuggestions(next.length > 0);
+        setActiveIndex(-1);
+      } catch {
+        // Suggestions are a convenience; failing quietly keeps typing usable.
+        if (seq === requestSeq.current) {
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
+      }
+    }, SUGGEST_DEBOUNCE_MS);
+
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Dismiss the dropdown when focus or a click goes elsewhere.
+  useEffect(() => {
+    const onPointerDown = (event: MouseEvent) => {
+      if (!containerRef.current?.contains(event.target as Node)) {
+        setShowSuggestions(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, []);
+
+  const closeSuggestions = () => {
+    setShowSuggestions(false);
+    setActiveIndex(-1);
+  };
+
+  /** Go straight to a suggested recipe — it is an exact pick, not a query. */
+  const selectSuggestion = (suggestion: Suggestion) => {
+    suppressFetch.current = true;
+    setQuery(suggestion.title);
+    closeSuggestions();
+    router.push(`/recipes/${suggestion.slug}`);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!showSuggestions || suggestions.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveIndex((i) => (i + 1) % suggestions.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveIndex((i) => (i <= 0 ? suggestions.length - 1 : i - 1));
+    } else if (e.key === 'Enter') {
+      // Only intercept Enter when a suggestion is actually highlighted, so a
+      // plain Enter still runs the full hybrid search.
+      if (activeIndex >= 0) {
+        e.preventDefault();
+        selectSuggestion(suggestions[activeIndex]);
+      } else {
+        closeSuggestions();
+      }
+    } else if (e.key === 'Escape') {
+      closeSuggestions();
+    }
+  };
+
   const handleClear = () => {
     setQuery('');
+    setSuggestions([]);
+    closeSuggestions();
     onClearSearch?.();
   };
 
@@ -103,7 +215,7 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
 
   return (
     <>
-      <div className={styles.searchContainer}>
+      <div className={styles.searchContainer} ref={containerRef}>
         <form onSubmit={handleSearch} className={styles.searchWrapper}>
           <svg
             className={styles.searchIcon}
@@ -125,7 +237,17 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
             placeholder="Search recipes..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
             disabled={isSearching}
+            role="combobox"
+            aria-expanded={showSuggestions}
+            aria-controls="recipe-suggestions"
+            aria-autocomplete="list"
+            aria-activedescendant={
+              activeIndex >= 0 ? `recipe-suggestion-${activeIndex}` : undefined
+            }
+            autoComplete="off"
           />
           {isSearchActive && (
             <button
@@ -173,6 +295,29 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
             </svg>
           </button>
         </form>
+
+        {showSuggestions && suggestions.length > 0 && (
+          <ul className={styles.suggestions} id="recipe-suggestions" role="listbox">
+            {suggestions.map((suggestion, index) => (
+              <li
+                key={suggestion._id}
+                id={`recipe-suggestion-${index}`}
+                role="option"
+                aria-selected={index === activeIndex}
+                className={`${styles.suggestion} ${index === activeIndex ? styles.suggestionActive : ''}`}
+                // onMouseDown, not onClick: the container's mousedown handler
+                // closes the dropdown before a click would ever fire.
+                onMouseDown={() => selectSuggestion(suggestion)}
+                onMouseEnter={() => setActiveIndex(index)}
+              >
+                <span className={styles.suggestionTitle}>{suggestion.title}</span>
+                {suggestion.cuisine && (
+                  <span className={styles.suggestionCuisine}>{suggestion.cuisine}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
 
       <SearchSettings isOpen={showSettings} onClose={() => setShowSettings(false)} />

@@ -10,7 +10,11 @@ vi.mock('@/lib/mongodb', () => ({
   getDb: vi.fn().mockResolvedValue({ collection: mockDbCollection }),
 }));
 
-import { searchRecipesHybrid, STRONG_MATCH_THRESHOLD } from '@/server/models/recipe.model';
+import {
+  searchRecipesHybrid,
+  suggestRecipes,
+  STRONG_MATCH_THRESHOLD,
+} from '@/server/models/recipe.model';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -242,5 +246,87 @@ describe('searchRecipesHybrid', () => {
 
     expect(getTextSearch().compound.filter).toBeUndefined();
     expect(getVectorSearch().filter).toBeUndefined();
+  });
+});
+
+// ── suggestRecipes ─────────────────────────────────────────────────────────────
+
+describe('suggestRecipes', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockToArray.mockResolvedValue([]);
+  });
+
+  it('queries the autocomplete mapping on title', async () => {
+    await suggestRecipes('parg');
+
+    const pipeline = getPipeline();
+    expect(pipeline[0].$search.index).toBe('recipe_search_index');
+
+    const clauses = pipeline[0].$search.compound.should;
+    expect(clauses).toHaveLength(2);
+    for (const clause of clauses) {
+      expect(clause.autocomplete).toMatchObject({
+        query: 'parg',
+        path: 'title',
+        tokenOrder: 'sequential',
+      });
+    }
+  });
+
+  // A single fuzzy clause ranked a one-edit match as highly as an exact prefix,
+  // putting "Chicken Parm" above "Pargo Rojo" for "parg".
+  it('boosts the exact-prefix clause above the fuzzy fallback', async () => {
+    await suggestRecipes('parg');
+
+    const [exact, fuzzy] = getPipeline()[0].$search.compound.should;
+    expect(exact.autocomplete.score).toEqual({ boost: { value: 5 } });
+    expect(exact.autocomplete.fuzzy).toBeUndefined();
+    expect(fuzzy.autocomplete.fuzzy).toEqual({ maxEdits: 1, prefixLength: 1 });
+    expect(fuzzy.autocomplete.score).toBeUndefined();
+  });
+
+  // This runs on every keystroke: it must not embed, fuse or rerank.
+  it('does not embed, fuse or rerank', async () => {
+    await suggestRecipes('parg');
+
+    const stages = getPipeline().flatMap((s: any) => Object.keys(s));
+    expect(stages).not.toContain('$rankFusion');
+    expect(stages).not.toContain('$rerank');
+    expect(stages).not.toContain('$vectorSearch');
+  });
+
+  it('skips the query entirely for fewer than 2 characters', async () => {
+    expect(await suggestRecipes('p')).toEqual([]);
+    expect(await suggestRecipes(' ')).toEqual([]);
+    expect(await suggestRecipes('')).toEqual([]);
+    expect(mockAggregate).not.toHaveBeenCalled();
+  });
+
+  it('trims the incoming prefix', async () => {
+    await suggestRecipes('  parg  ');
+    expect(getPipeline()[0].$search.compound.should[0].autocomplete.query).toBe('parg');
+  });
+
+  it('applies the limit and defaults to 8', async () => {
+    await suggestRecipes('parg');
+    expect(getStage('$limit')).toBe(8);
+
+    vi.clearAllMocks();
+    mockToArray.mockResolvedValue([]);
+    await suggestRecipes('parg', 3);
+    expect(getStage('$limit')).toBe(3);
+  });
+
+  it('returns _id as a string so results can cross to the client', async () => {
+    mockToArray.mockResolvedValue([
+      { _id: { toString: () => 'abc123' }, slug: 'pargo_rojo', title: 'Pargo Rojo', cuisine: 'Puerto Rican' },
+    ]);
+
+    const result = await suggestRecipes('parg');
+
+    expect(result).toEqual([
+      { _id: 'abc123', slug: 'pargo_rojo', title: 'Pargo Rojo', cuisine: 'Puerto Rican' },
+    ]);
   });
 });
