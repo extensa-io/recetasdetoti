@@ -15,7 +15,12 @@ interface SearchResult {
   score?: number;
 }
 
-export function RecipesView() {
+interface RecipesViewProps {
+  /** The browse list, queried on the server by the home page. */
+  initialRecipes: SearchResult[];
+}
+
+export function RecipesView({ initialRecipes }: RecipesViewProps) {
   const { data: session } = useSession();
   const [searchResults, setSearchResults] = useState<SearchResult[] | null>(null);
 
@@ -37,7 +42,7 @@ export function RecipesView() {
         onClearSearch={handleClearSearch}
         isSearchActive={searchResults !== null}
       />
-      <RecipeList recipes={searchResults} />
+      <RecipeList recipes={searchResults} initialRecipes={initialRecipes} />
       {isAdmin && <AddRecipeButton />}
     </>
   );

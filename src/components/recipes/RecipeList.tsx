@@ -15,12 +15,21 @@ interface Recipe {
 }
 
 interface RecipeListProps {
+  /** Search results. `null`/absent means "not searching", i.e. browse mode. */
   recipes?: Recipe[] | null;
+  /**
+   * The browse list, rendered on the server. When present the list paints with
+   * the first response and never fetches, so it survives client JS failing.
+   */
+  initialRecipes?: Recipe[];
 }
 
-export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
-  const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>([]);
-  const [loading, setLoading] = useState(true);
+export function RecipeList({
+  recipes: providedRecipes,
+  initialRecipes,
+}: RecipeListProps = {}) {
+  const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>(initialRecipes ?? []);
+  const [loading, setLoading] = useState(initialRecipes === undefined);
   const [error, setError] = useState<string | null>(null);
   const { sessions } = useCookingSession();
 
@@ -41,6 +50,12 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
       });
 
   useEffect(() => {
+    // Server-rendered browse list: already have the data, nothing to fetch.
+    if (initialRecipes !== undefined) {
+      setLoading(false);
+      return;
+    }
+
     // Only fetch if no recipes are provided
     if (providedRecipes === null || providedRecipes === undefined) {
       async function fetchRecipes() {
@@ -65,7 +80,7 @@ export function RecipeList({ recipes: providedRecipes }: RecipeListProps = {}) {
     } else {
       setLoading(false);
     }
-  }, [providedRecipes]);
+  }, [providedRecipes, initialRecipes]);
 
   if (loading) {
     return (

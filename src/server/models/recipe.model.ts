@@ -61,6 +61,46 @@ export async function getRecipeCollection() {
   return db.collection<IRecipe>('recipes');
 }
 
+/** A recipe as rendered in the browse list: no content, no embedding vector. */
+export interface RecipeListItem {
+  _id: string;
+  slug: string;
+  title: string;
+  difficulty?: string;
+  cuisine?: string;
+  language?: string;
+}
+
+/**
+ * The full browse list, title-sorted. Shared by the home page (server-rendered)
+ * and GET /api/recipes so the two cannot drift apart. `_id` is returned as a
+ * string so the result can cross the server/client boundary directly.
+ */
+export async function listRecipes(): Promise<RecipeListItem[]> {
+  const recipesCollection = await getRecipeCollection();
+  const recipes = await recipesCollection
+    .find({})
+    .project<{
+      _id: ObjectId;
+      slug: string;
+      title: string;
+      difficulty?: string;
+      cuisine?: string;
+      language?: string;
+    }>({ title: 1, slug: 1, _id: 1, difficulty: 1, cuisine: 1, language: 1 })
+    .sort({ title: 1 })
+    .toArray();
+
+  return recipes.map((recipe) => ({
+    _id: recipe._id.toString(),
+    slug: recipe.slug,
+    title: recipe.title,
+    difficulty: recipe.difficulty,
+    cuisine: recipe.cuisine,
+    language: recipe.language,
+  }));
+}
+
 /**
  * Hybrid Search - Combines vector search and full-text search using $scoreFusion.
  * Requires: recipe_vector_index and recipe_search_index on MongoDB Atlas 8.0+

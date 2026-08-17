@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireApproved, requireAdmin, isDenied } from '@/lib/api-guard';
 import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
-import { getRecipeCollection } from '@/server/models/recipe.model';
+import { getRecipeCollection, listRecipes } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 import { generateBilingualData, BILINGUAL_LANGUAGES } from '@/lib/bilingual';
 import { generateSlug } from '@/lib/slug';
@@ -16,15 +16,7 @@ export async function GET(request: NextRequest) {
     const gate = await requireApproved();
     if (isDenied(gate)) return gate.response;
 
-    const recipesCollection = await getRecipeCollection();
-    const recipes = await recipesCollection
-      .find({})
-      .project({
-        title: 1, slug: 1, _id: 1, difficulty: 1, cuisine: 1, language: 1,
-        'embedding.model': 1, 'embedding.createdAt': 1,
-      })
-      .sort({ title: 1 })
-      .toArray();
+    const recipes = await listRecipes();
 
     return NextResponse.json({ success: true, data: recipes });
   } catch (error) {

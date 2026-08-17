@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic';
 import { auth } from '@/auth';
 import { SignInButton } from '@/components/auth/SignInButton';
 import { RecipesView } from '@/components/recipes/RecipesView';
+import { listRecipes } from '@/server/models/recipe.model';
 import styles from './page.module.css';
 
 export default async function Home() {
@@ -32,6 +33,11 @@ export default async function Home() {
     );
   }
 
+  // Query the browse list here rather than fetching it from the client after
+  // hydration: the list is the whole page, so this removes a request waterfall
+  // and renders recipes even if client JS never runs.
+  const recipes = await listRecipes();
+
   return (
     <main className={styles.main}>
       {/* Navigation Bar */}
@@ -45,7 +51,7 @@ export default async function Home() {
       <div className={styles.recipesView}>
         <div className={styles.recipesContainer}>
           <h1 className={styles.recipesTitle}>Recipes</h1>
-          <RecipesView />
+          <RecipesView initialRecipes={recipes} />
         </div>
       </div>
     </main>
