@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import styles from './RecipeContent.module.css';
+import { advanceSection, INITIAL_SECTION_STATE } from '@/lib/recipe-sections';
 
 interface RecipeContentProps {
   slug: string;
@@ -190,8 +191,7 @@ function parseContent(content: string): Section[] {
   const sections: Section[] = [];
   let ingredientIndex = 0;
   let stepIndex = 0;
-  let inIngredientsSection = false;
-  let inStepsSection = false;
+  let state = INITIAL_SECTION_STATE;
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -201,41 +201,27 @@ function parseContent(content: string): Section[] {
       continue;
     }
 
-    if (trimmed.startsWith('# ')) {
-      const content = trimmed.slice(2);
-      sections.push({ type: 'heading', content, level: 2 });
-      inIngredientsSection = /ingredient/i.test(content);
-      inStepsSection = /step|instruction|direction|preparation|method/i.test(content);
-      if (inIngredientsSection) ingredientIndex = 0;
-      if (inStepsSection) stepIndex = 0;
-      continue;
-    }
+    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)/);
+    if (headingMatch) {
+      const depth = headingMatch[1].length;
+      const content = headingMatch[2];
+      // `#` renders as h2 so the page's own h1 stays the title.
+      sections.push({ type: 'heading', content, level: depth + 1 });
 
-    if (trimmed.startsWith('## ')) {
-      const content = trimmed.slice(3);
-      sections.push({ type: 'heading', content, level: 3 });
-      inIngredientsSection = /ingredient/i.test(content);
-      inStepsSection = /step|instruction|direction|preparation|method/i.test(content);
-      if (inIngredientsSection) ingredientIndex = 0;
-      if (inStepsSection) stepIndex = 0;
-      continue;
-    }
-
-    if (trimmed.startsWith('### ')) {
-      const content = trimmed.slice(4);
-      sections.push({ type: 'heading', content, level: 4 });
-      inIngredientsSection = /ingredient/i.test(content);
-      inStepsSection = /step|instruction|direction|preparation|method/i.test(content);
-      if (inIngredientsSection) ingredientIndex = 0;
-      if (inStepsSection) stepIndex = 0;
+      const previous = state;
+      state = advanceSection(content, depth, previous);
+      // Only restart numbering when a section actually opens, so sub-groups
+      // inside one section keep unique progress indices.
+      if (state.section === 'ingredients' && previous.section !== 'ingredients') ingredientIndex = 0;
+      if (state.section === 'steps' && previous.section !== 'steps') stepIndex = 0;
       continue;
     }
 
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.slice(2);
-      if (inIngredientsSection) {
+      if (state.section === 'ingredients') {
         sections.push({ type: 'ingredient', content, index: ingredientIndex++ });
-      } else if (inStepsSection) {
+      } else if (state.section === 'steps') {
         sections.push({ type: 'step', content, index: stepIndex++ });
       } else {
         sections.push({ type: 'text', content: trimmed });
@@ -247,7 +233,7 @@ function parseContent(content: string): Section[] {
     if (numberedMatch) {
       const content = numberedMatch[1];
       sections.push({ type: 'step', content, index: stepIndex++ });
-      inStepsSection = true;
+      if (state.section !== 'steps') state = { section: 'steps', level: state.level };
       continue;
     }
 

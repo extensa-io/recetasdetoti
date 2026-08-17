@@ -40,6 +40,24 @@ describe('ingredients', () => {
       ]);
     });
 
+    it('keeps collecting across sub-group headings inside Ingredients', async () => {
+      const { extractIngredientLines } = await import('@/lib/ingredients');
+      const content = [
+        '## Ingredients',
+        '### For the fish',
+        '- 2 red snappers',
+        '### For the mojo',
+        '- 1 avocado',
+        '## Preparation Steps',
+        '### Fry the fish',
+        '- not an ingredient',
+      ].join('\n');
+      expect(extractIngredientLines(content)).toEqual([
+        '2 red snappers',
+        '1 avocado',
+      ]);
+    });
+
     it('supports * bullets as well as - bullets', async () => {
       const { extractIngredientLines } = await import('@/lib/ingredients');
       const content = ['## Ingredients', '* 3 eggs', '- salt'].join('\n');

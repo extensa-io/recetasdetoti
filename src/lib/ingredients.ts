@@ -1,4 +1,5 @@
 import { anthropic } from '@/lib/anthropic';
+import { advanceSection, INITIAL_SECTION_STATE } from '@/lib/recipe-sections';
 
 /**
  * A single line item on the consolidated shopping list.
@@ -14,26 +15,26 @@ export interface ConsolidatedIngredient {
  *
  * Recipes are formatted with English section headers (see the AI pipeline in
  * CLAUDE.md), so ingredients live as `- `/`* ` list items under a heading that
- * matches /ingredient/i. A new heading ends the ingredients section unless it
- * is itself another ingredient heading. This mirrors the parser in
- * RecipeContent.tsx but runs server-side and only cares about ingredients.
+ * matches /ingredient/i. Section tracking (including sub-group headings such
+ * as "### For the fish") is shared with RecipeContent.tsx via
+ * `advanceSection`; this runs server-side and only cares about ingredients.
  */
 export function extractIngredientLines(content: string): string[] {
   const lines = content.split('\n');
   const out: string[] = [];
-  let inIngredients = false;
+  let state = INITIAL_SECTION_STATE;
 
   for (const raw of lines) {
     const trimmed = raw.trim();
     if (trimmed === '') continue;
 
-    const heading = trimmed.match(/^#{1,6}\s+(.+)/);
+    const heading = trimmed.match(/^(#{1,6})\s+(.+)/);
     if (heading) {
-      inIngredients = /ingredient/i.test(heading[1]);
+      state = advanceSection(heading[2], heading[1].length, state);
       continue;
     }
 
-    if (!inIngredients) continue;
+    if (state.section !== 'ingredients') continue;
 
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const item = trimmed.slice(2).trim();

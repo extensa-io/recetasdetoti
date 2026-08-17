@@ -57,6 +57,10 @@ CRITICAL RULES:
 4. Number each step clearly (1., 2., 3., etc.)
 5. If there are notes or timing info, include them in a notes section
 
+## Sub-groups:
+
+Only if the ORIGINAL text already groups ingredients or steps by component (e.g. "For the sauce", "For the dough"), keep those groups as "### " sub-headings nested under the "## " section header. Never invent, rename, merge, or drop a group, and never promote a sub-group to a "## " header — every sub-group must stay at "### " inside its section. If the original has no groups, use no sub-headings.
+
 ## Example Format:
 
 # Chicken Soup
@@ -74,6 +78,29 @@ CRITICAL RULES:
 ## Notes
 - Prep time: 15 minutes
 - Can be stored in refrigerator for up to 3 days
+
+## Example Format With Sub-groups (use ONLY when the original is grouped):
+
+# Fried Fish with Mojo
+
+## Ingredients
+
+### For the fish
+- 2 whole red snappers
+- 1 cup all-purpose flour
+
+### For the mojo
+- 1 ripe avocado, diced
+- Juice of 1 lime
+
+## Preparation Steps
+
+### Fry the fish
+1. Pat the fish dry and dredge in flour.
+2. Fry 5 to 7 minutes per side.
+
+### Make the mojo
+1. Combine the avocado and lime juice.
 
 Convert the following recipe text to this format. Use English for ALL section headers. Copy every ingredient and every step VERBATIM — do not change a single word of the actual recipe content:
 `;
