@@ -57,7 +57,27 @@ export class ImportService {
         // Parse metadata from content
         const metadata = this.parseRecipeMetadata(content, title);
 
-        // Generate embeddings
+        // Bilingual data comes first: both the embedding card and searchText
+        // consume its original-language ingredient names, so generating it
+        // afterwards would leave the foreign terms out of both.
+        let bilingualData: IRecipe['bilingualData'] | undefined;
+        if (isBilingual) {
+          console.log(`Generating bilingual data for ${language} recipe: ${title}`);
+          const result = await generateBilingualData(content, language);
+          if (result) {
+            bilingualData = result;
+            console.log(`✓ Bilingual data generated for: ${title}`);
+          } else {
+            console.warn(`⚠️ Could not generate bilingual data for: ${title}`);
+          }
+        }
+
+        // NOTE: this importer does not translate. For a non-English recipe it
+        // stores the original text as `content`, which violates the documented
+        // invariant (content = English, originalContent = original) that the
+        // bilingual view relies on. Every recipe with source 'markdown_import'
+        // is affected. Fixing it means routing imports through the same
+        // translation step as POST /api/recipes.
         console.log(`Generating embeddings for: ${title}`);
         let embedding: IRecipe['embedding'] | undefined;
         let searchText: string | undefined;
@@ -72,31 +92,23 @@ export class ImportService {
             prepTime: metadata.prepTime,
             cookTime: metadata.cookTime,
             ...(isBilingual && { originalContent: content }),
+            bilingualData,
           });
           embedding = {
             vector: embeddingResult.embedding,
             model: this.embeddingService.getModel(),
             createdAt: new Date()
           };
-          searchText = buildSearchText(title, content);
           console.log(`✓ Generated embeddings (${embeddingResult.tokens} tokens) using ${embedding.model}`);
         } catch (error) {
           const errorMsg = error instanceof Error ? error.message : String(error);
           console.warn(`⚠️ Failed to generate embeddings for ${title}:`, errorMsg);
         }
 
-        // Generate bilingual data for it/fr/pt recipes
-        let bilingualData: IRecipe['bilingualData'] | undefined;
-        if (isBilingual) {
-          console.log(`Generating bilingual data for ${language} recipe: ${title}`);
-          const result = await generateBilingualData(content, language);
-          if (result) {
-            bilingualData = result;
-            console.log(`✓ Bilingual data generated for: ${title}`);
-          } else {
-            console.warn(`⚠️ Could not generate bilingual data for: ${title}`);
-          }
-        }
+        searchText = buildSearchText(title, content, {
+          ...(isBilingual && { originalContent: content }),
+          bilingualData,
+        });
 
         // Build recipe document (slug assigned in insert loop below)
         const now = new Date();

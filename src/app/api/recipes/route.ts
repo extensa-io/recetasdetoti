@@ -375,7 +375,10 @@ ${formattedContent}`,
       originalContent,
       bilingualData,
     });
-    const searchText = buildSearchText(metadata.title, formattedContent);
+    const searchText = buildSearchText(metadata.title, formattedContent, {
+      originalContent,
+      bilingualData,
+    });
 
     // 8. Build recipe document (slug assigned in insert loop below)
     const recipeDoc: Record<string, any> = {

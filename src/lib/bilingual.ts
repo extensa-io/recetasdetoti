@@ -1,12 +1,13 @@
 import { anthropic } from '@/lib/anthropic';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 
-export const BILINGUAL_LANGUAGES = new Set<string>(['it', 'fr', 'pt']);
+export const BILINGUAL_LANGUAGES = new Set<string>(['it', 'fr', 'pt', 'es']);
 
 const LANGUAGE_NAMES: Record<string, string> = {
   it: 'Italian',
   fr: 'French',
   pt: 'Portuguese',
+  es: 'Spanish',
 };
 
 /**
@@ -71,27 +72,95 @@ Rules:
 }
 
 /**
- * Detect recipe language from content using keyword heuristics.
- * Accurate enough for the batch-import use case.
+ * Language markers, scored rather than matched first-wins.
+ *
+ * Every term here must be unambiguous: it must not be an English word, and it
+ * must not be shared with another language in this list. The previous
+ * first-match implementation failed on both counts — `four` (French for oven)
+ * matched the English number in "four cloves", classifying English recipes as
+ * French, and `ingredientes` sat in both the Portuguese and Spanish lists with
+ * Portuguese tested first, so every Spanish recipe came out Portuguese.
+ *
+ * Spanish and Portuguese overlap heavily, so each keeps only terms the other
+ * does not use (es `cebolla`/`aceite` vs pt `cebola`/`azeite`).
  */
-export function detectLanguageFromContent(title: string, content: string): RecipeLanguage {
-  const text = `${title} ${content}`.toLowerCase();
+const LANGUAGE_MARKERS: Record<'it' | 'fr' | 'pt' | 'es', RegExp[]> = {
+  it: [
+    /\bingredienti\b/, /\bpreparazione\b/, /\bcuocete\b/, /\bmettete\b/,
+    /\baggiungete\b/, /\brosolare\b/, /\bsfumare\b/, /\bsoffriggere\b/,
+    /\btegame\b/, /\bcipolla\b/, /\baglio\b/, /\bpomodoro\b/, /\bformaggio\b/,
+    /\bgrattugiato\b/, /\bcucchiai?\b/, /\bolio\b/, /\bburro\b/, /\bfarina\b/,
+    /\bdi manzo\b/, /\bper 4 persone\b/,
+  ],
+  fr: [
+    /\bingrédients\b/, /\bpréparation\b/, /\bfaites\b/, /\bmettez\b/,
+    /\bajoutez\b/, /\bcuire\b/, /\bfaire revenir\b/, /\bpoêle\b/,
+    /\bfeu doux\b/, /\bbeurre\b/, /\boignons?\b/, /\bcuillères?\b/,
+    /\bmélanger\b/, /\bremuer\b/, /\bfarine\b/, /\bcrème\b/,
+  ],
+  pt: [
+    /\bmodo de preparo\b/, /\bpreparo\b/, /\bcozinhe\b/, /\bcoloque\b/,
+    /\bpanela\b/, /\bfrigideira\b/, /\bazeite\b/, /\brefogue\b/,
+    /\bcebola\b/, /\balho\b/, /\bcolheres?\b/, /\bmanteiga\b/, /\baçúcar\b/,
+    /\bfeijão\b/, /\bcolher de sopa\b/,
+  ],
+  es: [
+    /\bpreparación\b/, /\bsartén\b/, /\bsofreír\b/, /\brehogar\b/,
+    /\bañad(?:ir|e|a)\b/, /\bcebolla\b/, /\bpimentón\b/, /\bcucharadas?\b/,
+    /\bcucharaditas?\b/, /\baceite de oliva\b/, /\bgramos de\b/, /\btaza de\b/,
+    /\bdientes? de ajo\b/, /\bpicad[oa]s?\b/, /\bcocinar\b/, /\bmezclar\b/,
+    /\bal gusto\b/, /\bhasta que\b/,
+  ],
+};
 
-  // Italian: cooking verbs and common culinary terms
-  if (/\b(ingredienti|preparazione|cuocete|mettete|aggiungete|rosolare|sfumare|soffriggere|tegame|pentola|forno)\b/.test(text)) {
-    return 'it';
+/**
+ * Minimum distinct markers before a non-English language is claimed. One match
+ * is too easy to hit by coincidence (a single loanword in an English recipe).
+ */
+const MIN_MARKER_HITS = 2;
+
+/**
+ * Detect recipe language from content using keyword heuristics.
+ *
+ * Scores every language and returns the strongest, so a stray loanword no longer
+ * decides the outcome. Falls back to 'en' when nothing scores convincingly.
+ *
+ * `title` is accepted for call-site compatibility but deliberately NOT scored.
+ * Recipe titles are foreign dish names even in English recipes — "Spaghetti
+ * Aglio E Olio" is written in English but its title alone matched two Italian
+ * markers, which was enough to misclassify it. Only the body decides.
+ *
+ * This is a heuristic and remains wrong on short or heavily anglicised recipes.
+ * Anything that rewrites recipe content must use AI detection (as
+ * `POST /api/recipes` does) rather than trusting this.
+ */
+export function detectLanguageFromContent(_title: string, content: string): RecipeLanguage {
+  const text = content.toLowerCase();
+
+  let best: RecipeLanguage = 'en';
+  let bestScore = 0;
+
+  for (const [language, markers] of Object.entries(LANGUAGE_MARKERS)) {
+    const score = markers.reduce((n, marker) => (marker.test(text) ? n + 1 : n), 0);
+    if (score > bestScore) {
+      bestScore = score;
+      best = language as RecipeLanguage;
+    }
   }
-  // French: cooking vocabulary
-  if (/\b(ingrédients|préparation|faites|mettez|ajoutez|cuire|faire revenir|poêle|casserole|four|feu doux)\b/.test(text)) {
-    return 'fr';
-  }
-  // Portuguese: specific words that differ from Spanish
-  if (/\b(ingredientes|preparo|modo de preparo|cozinhe|coloque|panela|frigideira|forno|azeite|refogue)\b/.test(text)) {
-    return 'pt';
-  }
-  // Spanish: common indicators (after pt to avoid false matches)
-  if (/\b(ingredientes|preparación|pasos|cocinar|añadir|sartén|olla|horno|sofreír|rehoguar)\b/.test(text)) {
-    return 'es';
-  }
-  return 'en';
+
+  return bestScore >= MIN_MARKER_HITS ? best : 'en';
+}
+
+/**
+ * Distinct-marker counts per language. Exposed for the data-repair script, which
+ * needs to see how confident (or ambiguous) a classification was.
+ */
+export function languageMarkerScores(_title: string, content: string): Record<string, number> {
+  const text = content.toLowerCase();
+  return Object.fromEntries(
+    Object.entries(LANGUAGE_MARKERS).map(([language, markers]) => [
+      language,
+      markers.reduce((n, marker) => (marker.test(text) ? n + 1 : n), 0),
+    ])
+  );
 }

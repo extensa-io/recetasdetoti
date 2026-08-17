@@ -16,7 +16,18 @@ async function backfillSearchText() {
   const recipes = db.collection('recipes');
 
   const docs = await recipes
-    .find({}, { projection: { _id: 1, title: 1, content: 1 } })
+    .find(
+      {},
+      {
+        projection: {
+          _id: 1,
+          title: 1,
+          content: 1,
+          originalContent: 1,
+          bilingualData: 1,
+        },
+      }
+    )
     .toArray();
 
   console.log(`Regenerating searchText for ${docs.length} recipe(s)...`);
@@ -26,7 +37,10 @@ async function backfillSearchText() {
 
   for (const doc of docs) {
     try {
-      const searchText = buildSearchText(doc.title ?? '', doc.content ?? '');
+      const searchText = buildSearchText(doc.title ?? '', doc.content ?? '', {
+        originalContent: doc.originalContent,
+        bilingualData: doc.bilingualData,
+      });
       await recipes.updateOne({ _id: doc._id }, { $set: { searchText } });
       console.log(`  ✓ ${doc.title}`);
       updated++;

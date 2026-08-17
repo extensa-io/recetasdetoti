@@ -143,7 +143,10 @@ export async function PUT(
           model: embeddingService.getModel(),
           createdAt: new Date(),
         };
-        updateData.searchText = buildSearchText(updateData.title, updateData.content);
+        updateData.searchText = buildSearchText(updateData.title, updateData.content, {
+          originalContent: pick('originalContent') as string | null,
+          bilingualData: pick('bilingualData') as IRecipe['bilingualData'] | null,
+        });
       } catch (error) {
         console.error('Error generating embeddings:', error);
         // Continue with update even if embeddings fail

@@ -98,4 +98,60 @@ describe('buildSearchText', () => {
     expect(result).toContain('pasta');
     expect(result).toContain('poultry');
   });
+
+  // ── original-language text ────────────────────────────────────────────────
+  //
+  // Once recipes are translated, `content` is English and the foreign terms live
+  // only in originalContent/bilingualData. If they are not indexed here, queries
+  // like "pargo" stop matching lexically.
+
+  it('indexes originalContent alongside the English content', () => {
+    const result = buildSearchText('Fried Red Snapper', '## Ingredients\n- 2 red snappers', {
+      originalContent: '# Pargo Rojo\n## Ingredientes\n- 2 pargos enteros',
+    });
+
+    expect(result).toContain('red snappers');
+    expect(result).toContain('pargos enteros');
+  });
+
+  it('indexes the original side of bilingual ingredient pairs', () => {
+    const result = buildSearchText('Meatballs', 'Ground beef', {
+      bilingualData: {
+        ingredients: [{ original: '500 g di carne macinata', english: '500 g ground beef' }],
+      },
+    });
+
+    expect(result).toContain('carne macinata');
+  });
+
+  it('indexes bilingual steps and the vocabulary legend', () => {
+    const result = buildSearchText('Ragù', 'Simmer the sauce', {
+      bilingualData: {
+        steps: [{ original: 'Soffriggere la cipolla', english: 'Sauté the onion' }],
+        vocabLegend: [{ word: 'soffriggere', translation: 'to sauté' }],
+      },
+    });
+
+    expect(result).toContain('soffriggere');
+    expect(result).toContain('cipolla');
+    expect(result).toContain('to sauté');
+  });
+
+  it('works unchanged when no extras are supplied', () => {
+    const withoutExtras = buildSearchText('Pizza', 'Knead the dough');
+    const withEmptyExtras = buildSearchText('Pizza', 'Knead the dough', {});
+
+    expect(withoutExtras).toBe(withEmptyExtras);
+    expect(withoutExtras).toContain('knead the dough');
+  });
+
+  it('ignores null extras rather than emitting "null"', () => {
+    const result = buildSearchText('Pizza', 'Knead the dough', {
+      originalContent: null,
+      bilingualData: null,
+    });
+
+    expect(result).not.toContain('null');
+    expect(result).toBe(buildSearchText('Pizza', 'Knead the dough'));
+  });
 });

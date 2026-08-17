@@ -9,8 +9,42 @@
  *  2. Append inferred category keywords so that searches like "pasta" find
  *     recipes whose title only says "spaghetti" or "penne".
  */
-export function buildSearchText(title: string, content: string): string {
-  const combined = `${title}\n${content}`;
+export interface SearchTextExtras {
+  /** Original-language markdown for translated recipes. */
+  originalContent?: string | null;
+  /** Bilingual pairs, whose `original` side carries the foreign terms. */
+  bilingualData?: {
+    ingredients?: { original: string; english: string }[];
+    steps?: { original: string; english: string }[];
+    vocabLegend?: { word: string; translation: string }[];
+  } | null;
+}
+
+export function buildSearchText(
+  title: string,
+  content: string,
+  extras: SearchTextExtras = {}
+): string {
+  // Original-language text must be indexed alongside the English.
+  //
+  // This is load-bearing. Historically `content` held the untranslated Spanish
+  // or Italian text, so foreign terms were lexically searchable by accident. Once
+  // recipes are translated properly, `content` is English and those terms live
+  // only in originalContent/bilingualData — omitting them here would silently
+  // break searches like "pargo" or "lentejas".
+  const original = [
+    extras.originalContent ?? '',
+    ...(extras.bilingualData?.ingredients ?? []).map((pair) => pair.original),
+    ...(extras.bilingualData?.steps ?? []).map((pair) => pair.original),
+    ...(extras.bilingualData?.vocabLegend ?? []).flatMap((entry) => [
+      entry.word,
+      entry.translation,
+    ]),
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const combined = original ? `${title}\n${content}\n${original}` : `${title}\n${content}`;
 
   const stripped = combined
     .replace(/#{1,6}\s+/g, '')

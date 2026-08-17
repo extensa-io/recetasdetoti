@@ -193,6 +193,13 @@ npm run eval-search -- --verbose   # per-query results
 `EMBEDDING_DIMENSIONS` must equal `numDimensions` on `recipe_vector_index`. The
 index scripts import the constant rather than hardcoding it.
 
+`buildSearchText()` (`src/lib/search-text.ts`) builds the lexical counterpart and
+takes an optional third argument carrying `originalContent` and `bilingualData`.
+Passing those is **load-bearing**: once a recipe is translated, `content` is
+English and its foreign terms exist only in the original-language fields, so
+omitting them silently breaks queries like "pargo". Every caller must pass them
+where available.
+
 Recipes are **not** embedded as raw markdown. `buildEmbeddingText()`
 (`src/lib/embedding-text.ts`) builds a compact "recipe card" of title, original
 title, cuisine, dish type, timings, and normalised ingredient names in both
@@ -220,7 +227,25 @@ Search degrades between the vector write and the index finishing its rebuild.
 
 ### Bilingual Recipes
 
-`BILINGUAL_LANGUAGES = new Set(['it', 'fr', 'pt'])` in `src/lib/bilingual.ts` is the single source of truth.
+`BILINGUAL_LANGUAGES = new Set(['it', 'fr', 'pt', 'es'])` in `src/lib/bilingual.ts` is the single source of truth.
+
+**Language detection.** `detectLanguageFromContent()` scores distinct marker
+terms per language and takes the highest, requiring at least 2 hits. Two rules
+matter when editing the marker lists: no term may collide with an English word
+(`four` used to match "four cloves" and made English recipes French), and no term
+may be shared between languages (`ingredientes` used to sit in both the pt and es
+lists, so Spanish recipes came out Portuguese). The `title` argument is
+**deliberately not scored** — titles are foreign dish names even in English
+recipes, and "Spaghetti Aglio E Olio" was misclassified as Italian on its title
+alone. It is a heuristic: anything that *rewrites* content must use AI detection
+as `POST /api/recipes` does. `languageMarkerScores()` exposes the raw counts so
+repair tooling can flag low-confidence classifications for AI adjudication.
+
+**Known data defect.** `ImportService` does not translate. For a non-English
+recipe it stores the original text as `content`, violating the invariant below,
+and all `source: 'markdown_import'` recipes are affected. The bilingual route
+compounds it by setting `language` and `bilingualData` without populating
+`originalContent` or translating. Repairing this is pending.
 
 Bilingual recipes store:
 - `content` — English version
