@@ -9,7 +9,7 @@
   line-height: 1.75;
   color: var(--ink, #1a1208);
   font-family: var(--font-crimson), Georgia, serif;
-  font-size: 1.05rem;
+  font-size: var(--text-recipe);
 }
 
 .resetContainer {
@@ -143,7 +143,7 @@
   cursor: pointer;
   flex: 1;
   font-family: var(--font-crimson), Georgia, serif;
-  font-size: 1rem;
+  font-size: var(--text-recipe);
   line-height: 1.4;
   transition: all 0.2s;
 }
@@ -182,7 +182,7 @@
   flex: 1;
   user-select: none;
   font-family: var(--font-crimson), Georgia, serif;
-  font-size: 1rem;
+  font-size: var(--text-recipe);
   line-height: 1.55;
 }
 
@@ -219,10 +219,6 @@
     padding: 1.5rem;
   }
 
-  .content {
-    font-size: 1.125rem;
-  }
-
   .resetContainer {
     margin-bottom: 1.25rem;
     padding-bottom: 0.75rem;
@@ -244,17 +240,9 @@
     gap: 0.6rem;
   }
 
-  .ingredientItem label {
-    font-size: 1.125rem;
-  }
-
   .stepCard {
     padding: 0.85rem 0.75rem;
     gap: 0.6rem;
-  }
-
-  .stepLabel {
-    font-size: 1.125rem;
   }
 
   .checkbox {
@@ -271,10 +259,6 @@
 @media (max-width: 480px) {
   .loading {
     padding: 1rem;
-  }
-
-  .content {
-    font-size: 1.15rem;
   }
 
   .resetContainer {
@@ -300,16 +284,11 @@
 
   .text {
     margin-bottom: 0.875rem;
-    font-size: 1.15rem;
   }
 
   .ingredientItem {
     padding: 0.5rem 0.625rem;
     gap: 0.5rem;
-  }
-
-  .ingredientItem label {
-    font-size: 1.15rem;
   }
 
   .stepCard {
@@ -319,7 +298,6 @@
   }
 
   .stepLabel {
-    font-size: 1.15rem;
     line-height: 1.6;
   }
 

@@ -83,10 +83,9 @@
 
 .title {
   flex: 1;
-  font-size: 1rem;
   font-family: var(--font-crimson), Georgia, serif;
   font-weight: 400;
-  font-size: 1.05rem;
+  font-size: var(--text-recipe);
 }
 
 .badge {
@@ -116,7 +115,7 @@
 
 .cuisine {
   color: #7a6a52;
-  font-size: 1rem;
+  font-size: var(--text-recipe);
   font-style: italic;
   font-family: var(--font-crimson), Georgia, serif;
 }
@@ -164,18 +163,11 @@
     gap: 0.75rem;
   }
 
-  .title {
-    font-size: 0.9375rem;
-  }
-
   .badge {
     font-size: 0.6875rem;
     padding: 0.1875rem 0.625rem;
   }
 
-  .cuisine {
-    font-size: 0.8125rem;
-  }
 }
 
 @media (max-width: 480px) {
@@ -189,8 +181,7 @@
     margin-bottom: 0.5rem;
   }
 
-  .badge,
-  .cuisine {
+  .badge {
     font-size: 0.75rem;
   }
 }

@@ -13,6 +13,13 @@
     --rule:   #d4c5a9;
     --it-bg:  #f5ede0;
     --en-bg:  #eef3e6;
+
+    /*
+     * Recipe body text: list titles, ingredient lines, step text. One token so
+     * the list and the detail page read at the same size — they used to drift,
+     * with the detail page growing on mobile while the list shrank.
+     */
+    --text-recipe: 1.1875rem;
   }
 
   html {
