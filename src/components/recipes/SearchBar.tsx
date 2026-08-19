@@ -54,9 +54,17 @@ export function SearchBar({ isSearchActive = false, initialQuery = '' }: SearchB
   const requestSeq = useRef(0);
   /** Set while selecting a suggestion, so the debounce effect does not refetch. */
   const suppressFetch = useRef(false);
+  /**
+   * Suggestions follow typing, not the value. `query` is seeded from the URL, so
+   * without this the effect fires on mount and drops the dropdown over the
+   * results every time a search lands or a `?q=` link is opened.
+   */
+  const hasTyped = useRef(false);
 
   // Debounced suggestion fetch.
   useEffect(() => {
+    if (!hasTyped.current) return;
+
     if (suppressFetch.current) {
       suppressFetch.current = false;
       return;
@@ -174,7 +182,10 @@ export function SearchBar({ isSearchActive = false, initialQuery = '' }: SearchB
             className={styles.searchInput}
             placeholder="Search recipes..."
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              hasTyped.current = true;
+              setQuery(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
             onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
             role="combobox"
