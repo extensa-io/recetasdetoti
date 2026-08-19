@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useCookingSession } from './CookingSessionProvider';
+import { buildRecipeHref } from '@/lib/search-params';
 import styles from './RecipeList.module.css';
 
 interface Recipe {
@@ -34,6 +35,17 @@ interface RecipeListProps {
    * the first response and never fetches, so it survives client JS failing.
    */
   initialRecipes?: Recipe[];
+  /**
+   * Recipe ids the user has opened, most recent first, capped server-side. Used
+   * only in browse mode: search results are relevance-ranked and must not be
+   * reordered by viewing history.
+   */
+  recentRecipeIds?: string[];
+  /**
+   * The current search as a query string. Threaded onto every recipe link so the
+   * recipe page can offer a way back to the result view it was opened from.
+   */
+  searchContext?: string;
 }
 
 export function RecipeList({
@@ -42,6 +54,8 @@ export function RecipeList({
   searchQuery,
   searchId,
   initialRecipes,
+  recentRecipeIds,
+  searchContext,
 }: RecipeListProps = {}) {
   const [fetchedRecipes, setFetchedRecipes] = useState<Recipe[]>(initialRecipes ?? []);
   const [loading, setLoading] = useState(initialRecipes === undefined);
@@ -63,6 +77,19 @@ export function RecipeList({
         const bi = sessionOrder.has(b.slug) ? sessionOrder.get(b.slug)! : Infinity;
         return ai - bi;
       });
+
+  // Browse mode splits into a "recently opened" band and everything else. A
+  // recipe appears in exactly one of the two, so the band never duplicates the
+  // full list below it.
+  const byId = new Map(displayRecipes.map((r) => [r._id, r]));
+  const recentRecipes =
+    isSearchActive || !recentRecipeIds
+      ? []
+      : (recentRecipeIds.map((id) => byId.get(id)).filter(Boolean) as Recipe[]);
+  const recentIdSet = new Set(recentRecipes.map((r) => r._id));
+  const restRecipes = recentIdSet.size
+    ? displayRecipes.filter((r) => !recentIdSet.has(r._id))
+    : displayRecipes;
 
   useEffect(() => {
     // Server-rendered browse list: already have the data, nothing to fetch.
@@ -147,6 +174,8 @@ export function RecipeList({
     }
   };
 
+  const context = searchContext ? new URLSearchParams(searchContext) : undefined;
+
   // Positions are numbered across the strong list and then the weak list, so a
   // click on a demoted result is distinguishable from a click on a confident one.
   const renderItems = (items: Recipe[], positionOffset = 0) =>
@@ -158,7 +187,7 @@ export function RecipeList({
           className={`${styles.listItem} ${inSession ? styles.cooking : ''}`}
         >
           <Link
-            href={`/recipes/${recipe.slug}`}
+            href={buildRecipeHref(recipe.slug, context)}
             className={styles.link}
             onClick={() => reportClick(recipe._id, positionOffset + index + 1)}
           >
@@ -172,7 +201,17 @@ export function RecipeList({
 
   return (
     <div className={styles.recipeList}>
-      {recipes.length > 0 && <ul className={styles.list}>{renderItems(displayRecipes)}</ul>}
+      {recentRecipes.length > 0 && (
+        <>
+          <p className={styles.recentHeading}>Recently opened</p>
+          <ul className={styles.list}>{renderItems(recentRecipes)}</ul>
+          <hr className={styles.separator} />
+        </>
+      )}
+
+      {restRecipes.length > 0 && (
+        <ul className={styles.list}>{renderItems(restRecipes, recentRecipes.length)}</ul>
+      )}
 
       {weak.length > 0 && (
         <>

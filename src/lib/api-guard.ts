@@ -23,6 +23,18 @@ export interface SessionUser {
 export type GuardSuccess = { session: Session; user: SessionUser };
 export type GuardResult = GuardSuccess | { response: NextResponse };
 
+/**
+ * Auth result in plain values rather than HTTP.
+ *
+ * Server Actions need the same approval check as route handlers, but a
+ * `NextResponse` is meaningless in an action — it can only redirect or return
+ * serialisable data. So the check lives here and `requireApproved()` is the
+ * HTTP-shaped wrapper over it, keeping one implementation of the rule.
+ */
+export type ApprovedUserResult =
+  | { ok: true; session: Session; user: SessionUser }
+  | { ok: false; status: 401 | 403; error: string };
+
 /** Standard `{ success: false, error }` JSON error response. */
 export function fail(status: number, error: string): NextResponse {
   return NextResponse.json({ success: false, error }, { status });
@@ -43,17 +55,25 @@ export function isDenied(result: GuardResult): result is { response: NextRespons
  * the NextAuth signIn callback) so the API surface is protected even for
  * lingering or newly-created unapproved sessions.
  */
-export async function requireApproved(): Promise<GuardResult> {
+export async function approvedUser(): Promise<ApprovedUserResult> {
   const session = await auth();
   const user = session?.user as SessionUser | undefined;
 
   if (!user?.email) {
-    return { response: fail(401, 'Unauthorized') };
+    return { ok: false, status: 401, error: 'Unauthorized' };
   }
   if (user.authorization?.isApproved !== true) {
-    return { response: fail(403, 'Your account is pending approval.') };
+    return { ok: false, status: 403, error: 'Your account is pending approval.' };
   }
-  return { session: session!, user };
+  return { ok: true, session: session!, user };
+}
+
+export async function requireApproved(): Promise<GuardResult> {
+  const result = await approvedUser();
+  if (!result.ok) {
+    return { response: fail(result.status, result.error) };
+  }
+  return { session: result.session, user: result.user };
 }
 
 /**

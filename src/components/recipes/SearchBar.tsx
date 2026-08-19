@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { useFormStatus } from 'react-dom';
+import { runSearchAction } from '@/app/actions/search';
 import { SearchSettings } from './SearchSettings';
 import styles from './SearchBar.module.css';
 
@@ -17,22 +19,28 @@ const SUGGEST_DEBOUNCE_MS = 140;
 const SUGGEST_MIN_CHARS = 2;
 
 interface SearchBarProps {
-  onSearchResults?: (
-    results: any[],
-    weakResults: any[],
-    query: string,
-    searchId: string | null
-  ) => void;
-  onClearSearch?: () => void;
+  /** Whether the URL currently describes a search, i.e. show the clear button. */
   isSearchActive?: boolean;
+  /** The query in the URL, so the box still reads right after a navigation. */
+  initialQuery?: string;
 }
 
-export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = false }: SearchBarProps = {}) {
+/**
+ * Submit-pending indicator. `useFormStatus` only reports the status of a form
+ * an ancestor of this component owns, so it has to be its own child of the form.
+ */
+function SearchPending() {
+  const { pending } = useFormStatus();
+  if (!pending) return null;
+  return <span className={styles.pending} role="status" aria-label="Searching" />;
+}
+
+export function SearchBar({ isSearchActive = false, initialQuery = '' }: SearchBarProps = {}) {
   const router = useRouter();
-  const [query, setQuery] = useState('');
-  const [isSearching, setIsSearching] = useState(false);
+  // Seeded from the URL rather than synced to it: an effect that re-read the URL
+  // on every change would fight the user's typing.
+  const [query, setQuery] = useState(initialQuery);
   const [showSettings, setShowSettings] = useState(false);
-  const [autoSelectTopResult, setAutoSelectTopResult] = useState(false);
 
   const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -46,21 +54,6 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
   const requestSeq = useRef(0);
   /** Set while selecting a suggestion, so the debounce effect does not refetch. */
   const suppressFetch = useRef(false);
-
-  useEffect(() => {
-    async function loadPreferences() {
-      try {
-        const response = await fetch('/api/user/search-preferences');
-        const data = await response.json();
-        if (data.success && data.data) {
-          setAutoSelectTopResult(data.data.autoSelectTopResult ?? false);
-        }
-      } catch (error) {
-        console.error('Failed to load search preferences:', error);
-      }
-    }
-    loadPreferences();
-  }, [showSettings]);
 
   // Debounced suggestion fetch.
   useEffect(() => {
@@ -152,71 +145,15 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
     setQuery('');
     setSuggestions([]);
     closeSuggestions();
-    onClearSearch?.();
-  };
-
-  const handleSearch = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!query.trim()) return;
-
-    setIsSearching(true);
-
-    try {
-      const url = `/api/search?q=${encodeURIComponent(query.trim())}&limit=10`;
-      const response = await fetch(url);
-      const data = await response.json();
-
-      if (!response.ok) {
-        const errorMessage = data.error || 'Search failed. Please try again.';
-        console.error('Search API error:', response.status, errorMessage);
-        if (onSearchResults) {
-          onSearchResults([], [], query.trim(), null);
-        }
-        alert(`Search error: ${errorMessage}`);
-        return;
-      }
-
-      const strong: any[] = data.data?.results ?? [];
-      const weak: any[] = data.data?.weakResults ?? [];
-      const searchId: string | null = data.data?.searchId ?? null;
-
-      if (data.success && (strong.length > 0 || weak.length > 0)) {
-        // Only jump straight to a result the reranker was confident about.
-        // Auto-navigating to a weak match is worse than showing the list.
-        if (autoSelectTopResult && strong.length > 0 && strong[0].slug) {
-          // Auto-navigation is still a choice of result 1: log it like a click.
-          if (searchId && strong[0]._id) {
-            fetch('/api/search/click', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ searchId, recipeId: strong[0]._id, position: 1 }),
-              keepalive: true,
-            }).catch(() => {});
-          }
-          router.push(`/recipes/${strong[0].slug}`);
-        } else if (onSearchResults) {
-          onSearchResults(strong, weak, query.trim(), searchId);
-        } else {
-          console.log('Search results:', strong, 'weak:', weak);
-        }
-      } else if (onSearchResults) {
-        onSearchResults([], [], query.trim(), null);
-      } else {
-        alert('No recipes found. Try a different search term.');
-      }
-    } catch (error) {
-      console.error('Search error:', error);
-      alert('Search failed. Please try again.');
-    } finally {
-      setIsSearching(false);
-    }
+    // Clearing is a navigation now, not a state reset: the browse list is the
+    // view at `/`, and the URL is the only thing describing which view is shown.
+    router.push('/');
   };
 
   return (
     <>
       <div className={styles.searchContainer} ref={containerRef}>
-        <form onSubmit={handleSearch} className={styles.searchWrapper}>
+        <form action={runSearchAction} className={styles.searchWrapper}>
           <svg
             className={styles.searchIcon}
             xmlns="http://www.w3.org/2000/svg"
@@ -233,13 +170,13 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
           </svg>
           <input
             type="text"
+            name="q"
             className={styles.searchInput}
             placeholder="Search recipes..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
             onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
-            disabled={isSearching}
             role="combobox"
             aria-expanded={showSuggestions}
             aria-controls="recipe-suggestions"
@@ -249,6 +186,15 @@ export function SearchBar({ onSearchResults, onClearSearch, isSearchActive = fal
             }
             autoComplete="off"
           />
+          <SearchPending />
+          {/*
+            A real submit control, so Enter-to-submit is explicit rather than
+            relying on implicit single-field submission. Visually hidden: the
+            magnifier icon is the affordance.
+          */}
+          <button type="submit" className={styles.visuallyHidden}>
+            Search
+          </button>
           {isSearchActive && (
             <button
               type="button"

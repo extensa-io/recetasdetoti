@@ -22,6 +22,7 @@ vi.mock('@/server/models/search-log.model', () => ({
 }));
 
 import { GET } from '@/app/api/search/route';
+import { __resetSearchCaches } from '@/server/services/search.service';
 
 // ── helpers ────────────────────────────────────────────────────────────────────
 
@@ -45,6 +46,9 @@ const fakeResults = [
 describe('GET /api/search', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // The service caches embeddings and whole result sets in module state, so
+    // without this these tests reuse each other's results and go order-dependent.
+    __resetSearchCaches();
     process.env.VOYAGE_API_KEY = 'test-voyage-key';
     mockLogSearch.mockResolvedValue({ toString: () => 'log123' });
   });

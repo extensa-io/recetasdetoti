@@ -14,6 +14,24 @@
 }
 
 /*
+ * Recently opened: a short queue of the recipes this user last opened, above a
+ * rule that separates it from the full collection.
+ */
+.recentHeading {
+  margin: 0 0 0.75rem;
+  font-family: var(--font-crimson), Georgia, serif;
+  font-style: italic;
+  font-size: 0.9375rem;
+  color: var(--gold);
+}
+
+.separator {
+  border: none;
+  border-top: 1px solid var(--rule);
+  margin: 1.75rem 0;
+}
+
+/*
  * Weak matches: results the reranker scored below the confidence threshold.
  * Visibly separated and de-emphasised so they read as suggestions rather than
  * answers, without hiding them.

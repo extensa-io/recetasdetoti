@@ -47,3 +47,56 @@ export async function getUserCollection() {
   const db = await getDb();
   return db.collection<IUser>('users');
 }
+
+/** How many recipes the "Recently opened" band keeps per user. */
+export const RECENTLY_VIEWED_LIMIT = 10;
+
+/**
+ * Move a recipe to the front of the user's recently-viewed queue, evicting the
+ * oldest entry once the queue is full.
+ *
+ * Written as an update pipeline rather than `$pull` + `$push` because MongoDB
+ * refuses both operators on the same path in one update, and doing it in two
+ * updates would leave a window where a re-opened recipe is missing from the
+ * list. `$filter` handles the dedupe, `$slice` the FIFO eviction.
+ */
+export async function recordRecipeView(email: string, recipeId: ObjectId): Promise<void> {
+  const usersCollection = await getUserCollection();
+  await usersCollection.updateOne({ email }, [
+    {
+      $set: {
+        recentlyViewed: {
+          $slice: [
+            {
+              $concatArrays: [
+                [{ recipeId, viewedAt: '$$NOW' }],
+                {
+                  $filter: {
+                    input: { $ifNull: ['$recentlyViewed', []] },
+                    as: 'entry',
+                    cond: { $ne: ['$$entry.recipeId', recipeId] },
+                  },
+                },
+              ],
+            },
+            RECENTLY_VIEWED_LIMIT,
+          ],
+        },
+        updatedAt: '$$NOW',
+      },
+    },
+  ]);
+}
+
+/**
+ * The user's recently-viewed recipe ids, most recent first. Returns strings so
+ * callers can match them against the serialised ids in the browse list.
+ */
+export async function getRecentlyViewedIds(email: string): Promise<string[]> {
+  const usersCollection = await getUserCollection();
+  const user = await usersCollection.findOne(
+    { email },
+    { projection: { recentlyViewed: 1 } }
+  );
+  return (user?.recentlyViewed ?? []).map((entry) => entry.recipeId.toString());
+}

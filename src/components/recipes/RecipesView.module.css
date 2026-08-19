@@ -1,0 +1,16 @@
+/*
+ * Search could not run for an environmental reason (missing index, cluster
+ * without $rankFusion). Rendered in place of the list rather than thrown, so the
+ * page and its navigation survive.
+ */
+.searchError {
+  max-width: 800px;
+  margin: 2rem auto;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--tomato);
+  background: var(--it-bg);
+  border-radius: 4px;
+  font-family: var(--font-crimson), Georgia, serif;
+  color: var(--ink);
+}

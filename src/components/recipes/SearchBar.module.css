@@ -196,3 +196,38 @@
     right: 0.5rem;
   }
 }
+
+/*
+ * A real submit control so Enter-to-submit is explicit rather than relying on
+ * implicit single-field submission. The magnifier is the visual affordance, so
+ * this is hidden from sight but left available to screen readers and keyboards.
+ */
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Submit-pending spinner. The input stays enabled so it cannot eat a keystroke. */
+.pending {
+  width: 1rem;
+  height: 1rem;
+  margin-right: 0.5rem;
+  border: 2px solid var(--rule);
+  border-top-color: var(--tomato);
+  border-radius: 50%;
+  animation: searchSpin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes searchSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
