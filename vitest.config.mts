@@ -1,7 +1,12 @@
 import { defineConfig } from 'vitest/config';
+import react from '@vitejs/plugin-react';
 import path from 'path';
 
 export default defineConfig({
+  // Required to transform .tsx: tsconfig sets `jsx: preserve` for Next, so
+  // without this esbuild cannot parse component files and any test that imports
+  // one fails at transform time.
+  plugins: [react()],
   test: {
     globals: true,
     environment: 'happy-dom',
