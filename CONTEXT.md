@@ -203,7 +203,8 @@ Indexes: `slug_index` (unique), legacy `text_search_index` (`title/content/searc
 `cuisine_difficulty_index`, `created_at_index`, and `rating_index`.
 Atlas: `recipe_search_index` (Search;
 `title` carries both a `lucene.standard` string mapping and an `autocomplete`
-edgeGram mapping with `minGrams: 2`, `maxGrams: 15`, `foldDiacritics: true`) and
+edgeGram mapping with `minGrams: 2`, `maxGrams: 15`, and `foldDiacritics: true`,
+which is why "champin" finds "Champiñones") and
 `recipe_vector_index` (vectorSearch, cosine, `numDimensions = EMBEDDING_DIMENSIONS`).
 
 ### `users` — `IUser` (`user.model.ts`)
@@ -335,8 +336,8 @@ Admin only, rate limited to 30/hour per user. Up to five Claude
 2. `parseSearchQuery` sanitizes and caps input.
 3. `submitSearch()`: rate limit `search:{userId}` 30/min → `runSearch()` → always `logSearch()` with the full ranking → decide.
 4. `runSearch()`: throws `not-configured` without `VOYAGE_API_KEY`; checks the 60 s result cache; embeds the query (5 min cache); calls `searchRecipesHybrid`.
-5. `searchRecipesHybrid`: `$rankFusion` over a `$vectorSearch` pipeline and a `$search` pipeline (fuzzy `maxEdits: 1` on `title/content/searchText` plus a wildcard `term*` clause on `searchText`), weights `0.5/0.5`; then `$set` `searchText` to `''` if missing (required, `$rerank` errors on a missing path), `$rerank` with `rerank-2.5` on `['title', 'searchText']`, then `score: {$meta: 'score'}`.
-6. Results split at `STRONG_MATCH_THRESHOLD = 0.55`. Strong → `results`; the rest → `weakResults`, rendered as "Possibly related" at reduced opacity.
+5. `searchRecipesHybrid`: `$rankFusion` over a `$vectorSearch` pipeline and a `$search` pipeline (fuzzy `maxEdits: 1` on `title/content/searchText` plus a wildcard `term*` clause on `searchText`), weights `0.5/0.5`; then `$set` `searchText` to `''` if missing (required, `$rerank` errors on a missing path), `$rerank` with `rerank-2.5` on `['title', 'searchText']`, then `score: {$meta: 'score'}`. `numCandidates` is `min(innerLimit * 10, 1000)`; the cap keeps a wide pool from turning into an unbounded ANN scan.
+6. Results split at `STRONG_MATCH_THRESHOLD = 0.55`. Strong → `results`; the rest → `weakResults`, rendered as "Possibly related" at reduced opacity. The value is calibrated on this corpus, not picked: irrelevant results score 0.42–0.48, genuine matches 0.59+, and a query with no answer in the collection tops out near 0.44, so nothing clears the bar. Re-measure before moving it.
 7. **Auto-select**: if `searchPreferences.autoSelectTopResult` is true **and** `reranked === true` **and** the top hit is strong, the action redirects straight to the recipe and logs a position-1 click server-side. It never fires on the unreranked fallback, where scores are not threshold-comparable.
 8. Any rerank error is caught: the unreranked fusion list is returned with every hit `strong: true` and `reranked: false`.
 9. Errors are classified by `classifySearchError` into `not-configured`, `atlas-unsupported`, or `index-missing`, surfaced as a 503 or as a message on the results page rather than a thrown error, so navigation is never broken.
@@ -345,7 +346,10 @@ Admin only, rate limited to 30/hour per user. Up to five Claude
 
 `GET /api/search/suggest`, 120/min: minimum 2 characters, one `$search`
 `compound.should` of an exact-prefix `autocomplete` boosted 5x plus a
-`fuzzy maxEdits: 1` fallback. Never writes a search log, because logging prefixes
+`fuzzy maxEdits: 1` fallback. The boost is what makes it useful: a single fuzzy
+clause treats a one-edit match as well as an exact prefix, which ranked "Chicken
+Parm" above "Pargo Rojo" for "parg" and "Crab Cakes" above "Spaghetti Carbonara"
+for "carb". Never writes a search log, because logging prefixes
 would bury real queries under "p", "pa", "par". Any error, and any rate-limit hit,
 returns **200 with an empty list** so the dropdown never renders an error
 mid-typing.
