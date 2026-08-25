@@ -176,7 +176,7 @@ are the only schema, enforced only by TypeScript at compile time plus per-route
 manual checks. Indexes live in `scripts/ensure-indexes.ts` and
 `scripts/create-atlas-indexes.ts`, not in the models.
 
-### `recipes` — `IRecipe` (`recipe.model.ts`)
+### `recipes`: `IRecipe` (`recipe.model.ts`)
 
 | Field | Type | Req | Notes |
 |---|---|---|---|
@@ -207,14 +207,14 @@ edgeGram mapping with `minGrams: 2`, `maxGrams: 15`, and `foldDiacritics: true`,
 which is why "champin" finds "Champiñones") and
 `recipe_vector_index` (vectorSearch, cosine, `numDimensions = EMBEDDING_DIMENSIONS`).
 
-### `users` — `IUser` (`user.model.ts`)
+### `users`: `IUser` (`user.model.ts`)
 
 `email` (unique), `name`, `image`, `emailVerified`, plus:
 
 - `authorization: {isApproved: boolean, isAdmin: boolean, approvedAt?, approvedBy?: ObjectId}`
-  — the entire access-control model. Indexed on `authorization.isApproved`.
-- `searchPreferences: {autoSelectTopResult: boolean}` — the only preference with a UI.
-- `recentlyViewed: {recipeId, viewedAt}[]` — **embedded, capped at 10**, maintained
+  is the entire access-control model. Indexed on `authorization.isApproved`.
+- `searchPreferences: {autoSelectTopResult: boolean}` is the only preference with a UI.
+- `recentlyViewed: {recipeId, viewedAt}[]` is **embedded, capped at 10**, maintained
   by one atomic update pipeline (`recordRecipeView`) that prepends, filters the
   duplicate, and `$slice`s. Embedded because it is read on every home-page render
   as a single band and is bounded by construction.
@@ -225,24 +225,24 @@ The `preferences`, `savedRecipes`, `favoriteRecipes`, `mealPlans`, and
 `shoppingLists` blocks were declared but never read or written, and have been
 removed. Do not reintroduce a field here before something writes it.
 
-### `user_recipe_progress` — `IUserRecipeProgress`
+### `user_recipe_progress`: `IUserRecipeProgress`
 
 `{userId, recipeId, checkedIngredients: number[], checkedSteps: number[]}`, unique
 on `(userId, recipeId)`. **Referenced, not embedded**, because it is written on
 every checkbox toggle and read independently of the recipe body.
 
-### `cooking_sessions` — `ICookingSession`
+### `cooking_sessions`: `ICookingSession`
 
 `{userId, recipeId, startedAt, updatedAt?}`, unique on `(userId, recipeId)`, plus
 `(userId, startedAt desc)`. Upserted, so "start cooking" is idempotent.
 
-### `cooking_history` — `ICookingHistory`
+### `cooking_history`: `ICookingHistory`
 
 `{userId, recipeId, cookedAt, createdAt?}`, indexed
 `(userId, recipeId, cookedAt desc)`. Append-only, one row per cooking event.
 Referenced rather than embedded because it is unbounded over time.
 
-### `searchlogs` — `ISearchLog`
+### `searchlogs`: `ISearchLog`
 
 `{userId?, query, searchType: 'text'|'vector'|'hybrid'|'ai', resultsCount, filters?, sessionId?, responseTime?, reranked?, strongCount?, results?: {recipeId, slug, position, score?, strong}[], clickedResults?: {recipeId, position, clickedAt}[]}`.
 The full shown ranking is embedded so a log is a self-contained record of what the
@@ -254,7 +254,7 @@ Indexed on `userId`, `query`, `createdAt desc`, `(query, createdAt desc)`.
 At the model layer: nothing. In route handlers:
 
 - Recipe text: required string, length ≥ 50, non-empty first line.
-- Progress arrays: `isIndexArray` — array, ≤ `MAX_PROGRESS_ITEMS` (500), every
+- Progress arrays: `isIndexArray` requires an array, ≤ `MAX_PROGRESS_ITEMS` (500), every
   element an integer in `[0, 10000)`.
 - Chat message: string, ≤ `MAX_MESSAGE_LENGTH` (2000).
 - Images: ≤ 5, mediaType in jpeg/png/gif/webp; PDF must be `application/pdf`.
@@ -382,7 +382,7 @@ validates the address; requires the recipe URL to match `APP_ORIGIN`
 (`NEXT_PUBLIC_API_URL || NEXTAUTH_URL`, trailing slash stripped) and refuses to
 send at all when that is unconfigured; HTML-escapes title, description, and URL
 before interpolating them into the HTML part. The sender falls back to
-`recetas@extensa.io`, which is the address verified in Brevo — an unverified
+`recetas@extensa.io`, which is the address verified in Brevo; an unverified
 sender is rejected upstream. WhatsApp and copy-link are pure client-side, in
 `RecipeMenu`.
 

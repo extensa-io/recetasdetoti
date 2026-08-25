@@ -265,12 +265,12 @@ expressed in CSS.
 
 Keyframes, all locally defined (no shared animation file):
 
-- `spin` — 360° rotation. **Defined five times** (`RecipeList`, `EditRecipeForm`,
+- `spin`: 360° rotation. **Defined five times** (`RecipeList`, `EditRecipeForm`,
   `NewRecipeForm`, `CookingHistory`, `RecipeMenu`) under one name with two
   different bodies (the dialog family also animates `stroke-dashoffset`).
-- `searchSpin` — a sixth rotation, in `SearchBar.module.css`.
-- `dash` — `stroke-dashoffset` 32 → 8 → 32, in the two form stylesheets.
-- `fadeIn` — `opacity 0→1` with `translateY(4px)→0`, in
+- `searchSpin`: a sixth rotation, in `SearchBar.module.css`.
+- `dash`: `stroke-dashoffset` 32 → 8 → 32, in the two form stylesheets.
+- `fadeIn`: `opacity 0→1` with `translateY(4px)→0`, in
   `BilingualRecipeContent.module.css`, staggered by an inline
   `animationDelay: i * 0.05s`.
 
