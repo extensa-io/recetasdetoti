@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, requireAdmin, isDenied } from '@/lib/api-guard';
+import { requireApproved, requireAdmin, isDenied, readJsonBody } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getUserRecipeProgressCollection } from '@/server/models/user-recipe-progress.model';
+import { getCookingSessionCollection } from '@/server/models/cooking-session.model';
+import { getCookingHistoryCollection } from '@/server/models/cooking-history.model';
 import { buildSearchText } from '@/lib/search-text';
 import { EmbeddingService } from '@/server/services/embedding.service';
 import { Filter } from 'mongodb';
@@ -12,6 +15,24 @@ interface RouteContext {
     slug: string;
   }>;
 }
+
+/**
+ * The only fields this route will write from a request body.
+ *
+ * An allowlist rather than a blocklist: the previous version `$set` the whole
+ * body minus four keys, so an admin could overwrite `embedding`, `language` or
+ * `bilingualData` directly and desynchronise the vector from the text. Those
+ * are derived here, never accepted.
+ */
+const EDITABLE_FIELDS = [
+  'title',
+  'content',
+  'difficulty',
+  'cuisine',
+  'servings',
+  'prepTime',
+  'cookTime',
+] as const;
 
 export async function GET(
   request: NextRequest,
@@ -61,10 +82,32 @@ export async function PUT(
     // Await params before using (Next.js 15 requirement)
     const { slug } = await context.params;
 
-    const updateData = await request.json();
+    // This path can call Voyage to re-embed, so it needs the same
+    // denial-of-wallet guard as the other AI-backed routes.
+    if (!rateLimit(`recipe-update:${gate.user.id}`, 60, 60 * 60 * 1000).allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many recipe edits. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
+    const parsed = await readJsonBody<Record<string, unknown>>(request);
+    if (!parsed.ok) return parsed.response;
+
+    // Copy only the editable fields across; everything else in the body is
+    // ignored rather than written.
+    const updateData: Record<string, unknown> = {};
+    for (const field of EDITABLE_FIELDS) {
+      if (field in parsed.body) updateData[field] = parsed.body[field];
+    }
 
     // Validate required fields
-    if (!updateData.title || !updateData.content) {
+    if (
+      typeof updateData.title !== 'string' ||
+      !updateData.title.trim() ||
+      typeof updateData.content !== 'string' ||
+      !updateData.content.trim()
+    ) {
       return NextResponse.json(
         { success: false, error: 'Title and content are required' },
         { status: 400 }
@@ -79,11 +122,8 @@ export async function PUT(
       updateData.difficulty = null;
     }
 
-    // Remove fields that shouldn't be updated
-    delete updateData._id;
-    delete updateData.slug;
-    delete updateData.createdAt;
-    delete updateData.createdBy;
+    const title = updateData.title;
+    const content = updateData.content;
 
     const recipesCollection = await getRecipeCollection();
 
@@ -127,8 +167,8 @@ export async function PUT(
       try {
         const embeddingService = new EmbeddingService();
         const { embedding } = await embeddingService.generateRecipeEmbedding({
-          title: updateData.title,
-          content: updateData.content,
+          title,
+          content,
           cuisine: pick('cuisine') as string | null,
           difficulty: pick('difficulty') as string | null,
           servings: pick('servings') as string | null,
@@ -143,7 +183,7 @@ export async function PUT(
           model: embeddingService.getModel(),
           createdAt: new Date(),
         };
-        updateData.searchText = buildSearchText(updateData.title, updateData.content, {
+        updateData.searchText = buildSearchText(title, content, {
           originalContent: pick('originalContent') as string | null,
           bilingualData: pick('bilingualData') as IRecipe['bilingualData'] | null,
         });
@@ -209,9 +249,19 @@ export async function DELETE(
       );
     }
 
-    // Delete all associated progress records
-    const progressCollection = await getUserRecipeProgressCollection();
-    await progressCollection.deleteMany({ recipeId: recipe._id });
+    // Delete every record that references this recipe. Leaving any of these
+    // behind orphans rows that outlive their recipe: the cooking-session
+    // aggregation hides that with a `$unwind`, but cooking history does not.
+    const [progressCollection, sessionCollection, historyCollection] = await Promise.all([
+      getUserRecipeProgressCollection(),
+      getCookingSessionCollection(),
+      getCookingHistoryCollection(),
+    ]);
+    await Promise.all([
+      progressCollection.deleteMany({ recipeId: recipe._id }),
+      sessionCollection.deleteMany({ recipeId: recipe._id }),
+      historyCollection.deleteMany({ recipeId: recipe._id }),
+    ]);
 
     // Delete the recipe
     const result = await recipesCollection.deleteOne({ _id: recipe._id });

@@ -137,8 +137,19 @@ describe('classifySearchError', () => {
   it.each([
     ['IndexNotFound codeName', { codeName: 'IndexNotFound', message: 'x' }],
     ['index in the message', new Error('index not found for recipe_search_index')],
+    ['no such index', new Error('no such index recipe_vector_index')],
+    ['unknown search index', new Error('unknown search index name')],
   ])('maps %s to index-missing', (_label, error) => {
     expect(classifySearchError(error)?.code).toBe('index-missing');
+  });
+
+  // A bare `message.includes('index')` reported unrelated failures to the user
+  // as a missing index, which sent them looking in Atlas for nothing.
+  it.each([
+    ['a timeout naming the index', new Error('operation exceeded time limit on recipe_search_index')],
+    ['a write conflict', new Error('WriteConflict while building index entry')],
+  ])('does not classify %s as index-missing', (_label, error) => {
+    expect(classifySearchError(error)).toBeNull();
   });
 
   it('returns null for an ordinary failure so the caller can 500', () => {

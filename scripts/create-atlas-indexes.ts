@@ -50,10 +50,6 @@ async function createAtlasIndexes() {
             type: 'string',
             analyzer: 'lucene.standard',
           },
-          tags: {
-            type: 'string',
-            analyzer: 'lucene.keyword',
-          },
           cuisine: {
             type: 'string',
             analyzer: 'lucene.keyword',

@@ -4,8 +4,14 @@ import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
 import { getRecipeCollection, listRecipes } from '@/server/models/recipe.model';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
-import { generateBilingualData, BILINGUAL_LANGUAGES, translateRecipeToEnglish } from '@/lib/bilingual';
-import { generateSlug } from '@/lib/slug';
+import {
+  generateBilingualData,
+  BILINGUAL_LANGUAGES,
+  translateRecipeToEnglish,
+  reconcileDetectedLanguage,
+} from '@/lib/bilingual';
+import { parseModelJson } from '@/lib/model-json';
+import { generateSlug, MAX_SLUG_ATTEMPTS } from '@/lib/slug';
 import { buildSearchText } from '@/lib/search-text';
 import { EmbeddingService } from '@/server/services/embedding.service';
 import { ObjectId } from 'mongodb';
@@ -189,11 +195,25 @@ ${recipeText}`,
     const validationText = validationResponse.content[0].type === 'text'
       ? validationResponse.content[0].text : '';
 
-    let validation: { shouldRejectTitle: boolean; isRecipe: boolean; language: string; reason: string };
-    try {
-      validation = JSON.parse(validationText);
-    } catch {
-      validation = { shouldRejectTitle: false, isRecipe: true, language: 'en', reason: 'parse fallback' };
+    // Fails closed. The old code fell back to `{ isRecipe: true, language: 'en' }`
+    // on a parse error, which meant an unreadable answer silently declared the
+    // recipe English and skipped translation and bilingual generation entirely.
+    // That is how a wholly Spanish recipe came to be stored with Spanish text in
+    // `content` (see arroz_con_camarones_estilo_colombiano). Pasted markdown made
+    // it likely, because it encourages Claude to fence its JSON reply.
+    const validation = parseModelJson<{
+      shouldRejectTitle: boolean;
+      isRecipe: boolean;
+      language: string;
+      reason: string;
+    }>(validationText);
+
+    if (!validation) {
+      console.error('Recipe validation response was not parseable JSON:', validationText.slice(0, 500));
+      return NextResponse.json(
+        { success: false, error: 'Could not analyse this recipe. Please try again.' },
+        { status: 502 }
+      );
     }
 
     if (validation.shouldRejectTitle) {
@@ -209,7 +229,18 @@ ${recipeText}`,
       );
     }
 
-    const detectedLanguage = validation.language as string;
+    // Cross-check an 'en' verdict against the marker heuristic. A wrong 'en' is
+    // the damaging direction: it stores foreign text as English and the defect
+    // only shows up later, in a monolingual render and unsearchable foreign
+    // terms. Markers can only override 'en', never the reverse.
+    const reconciled = reconcileDetectedLanguage(validation.language, recipeText);
+    if (reconciled.overridden) {
+      console.warn(
+        `Language detection said 'en' but markers indicate '${reconciled.language}' for "${firstLine}"; using '${reconciled.language}'.`
+      );
+    }
+
+    const detectedLanguage = reconciled.language;
     const isBilingualLanguage = BILINGUAL_LANGUAGES.has(detectedLanguage);
 
     // 4. For bilingual languages (it/fr/pt/es): translate to English + generate
@@ -332,12 +363,16 @@ ${formattedContent}`,
     }
 
     const metadataText = metadataResponse.content[0].type === 'text' ? metadataResponse.content[0].text : '';
-    let metadata: any;
-    try {
-      metadata = JSON.parse(metadataText);
-    } catch {
-      metadata = { difficulty: null, cuisine: null, servings: null, prepTime: null, cookTime: null };
-    }
+    // Same fenced-JSON hazard as the validation call, but a miss here is benign:
+    // the recipe is still stored, just without metadata.
+    const metadata: any =
+      parseModelJson<Record<string, unknown>>(metadataText) ?? {
+        difficulty: null,
+        cuisine: null,
+        servings: null,
+        prepTime: null,
+        cookTime: null,
+      };
 
     metadata.title = firstLine;
     if (metadata.cuisine === 'Unknown' || metadata.cuisine === 'unknown') metadata.cuisine = null;
@@ -389,29 +424,30 @@ ${formattedContent}`,
     // 9. Insert with slug — retry with _2, _3, … on duplicate key
     const recipesCollection = await getRecipeCollection();
     const baseSlug = generateSlug(metadata.title);
-    let attempt = 1;
-    let insertedId: string;
-    let finalSlug: string;
+    let insertedId: string | null = null;
+    let finalSlug = baseSlug;
 
-    while (true) {
+    // Capped: an unexpected duplicate-key mutation must not spin forever.
+    for (let attempt = 1; attempt <= MAX_SLUG_ATTEMPTS && insertedId === null; attempt++) {
       finalSlug = attempt === 1 ? baseSlug : `${baseSlug}_${attempt}`;
       try {
         const result = await recipesCollection.insertOne({ ...recipeDoc, slug: finalSlug } as any);
         if (!result.insertedId) throw new Error('Failed to insert recipe into database');
         insertedId = result.insertedId.toString();
-        break;
       } catch (err: any) {
-        if (err.code === 11000 && err.keyPattern?.slug) {
-          attempt++;
-        } else {
-          throw err;
-        }
+        if (!(err.code === 11000 && err.keyPattern?.slug)) throw err;
       }
+    }
+
+    if (insertedId === null) {
+      throw new Error(
+        `Could not find a free slug for "${baseSlug}" after ${MAX_SLUG_ATTEMPTS} attempts`
+      );
     }
 
     return NextResponse.json({
       success: true,
-      data: { id: insertedId!, slug: finalSlug!, title: metadata.title },
+      data: { id: insertedId, slug: finalSlug, title: metadata.title },
     });
   } catch (error) {
     console.error('Error creating recipe:', error);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, isDenied } from '@/lib/api-guard';
+import { requireApproved, isDenied, readJsonBody } from '@/lib/api-guard';
 import { getUserCollection } from '@/server/models/user.model';
 
 export async function GET(request: NextRequest) {
@@ -42,8 +42,9 @@ export async function POST(request: NextRequest) {
     const gate = await requireApproved();
     if (isDenied(gate)) return gate.response;
 
-    const body = await request.json();
-    const { autoSelectTopResult } = body;
+    const parsed = await readJsonBody<{ autoSelectTopResult?: unknown }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { autoSelectTopResult } = parsed.body;
 
     if (typeof autoSelectTopResult !== 'boolean') {
       return NextResponse.json(
@@ -56,10 +57,11 @@ export async function POST(request: NextRequest) {
     const result = await usersCollection.findOneAndUpdate(
       { email: gate.user.email },
       {
+        // Set the individual field, not the whole subdocument: replacing
+        // `searchPreferences` wholesale would silently drop any other
+        // preference the object grows later.
         $set: {
-          searchPreferences: {
-            autoSelectTopResult,
-          },
+          'searchPreferences.autoSelectTopResult': autoSelectTopResult,
           updatedAt: new Date(),
         },
       },

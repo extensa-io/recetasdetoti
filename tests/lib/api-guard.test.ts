@@ -6,7 +6,7 @@ const mockAuth = vi.hoisted(() => vi.fn());
 
 vi.mock('@/auth', () => ({ auth: mockAuth }));
 
-import { approvedUser, requireApproved, isDenied } from '@/lib/api-guard';
+import { approvedUser, requireApproved, isDenied, readJsonBody } from '@/lib/api-guard';
 
 const approved = {
   user: {
@@ -83,5 +83,36 @@ describe('requireApproved', () => {
         error: 'Your account is pending approval.',
       });
     }
+  });
+});
+
+describe('readJsonBody', () => {
+  const post = (body: string) =>
+    new Request('http://localhost/api/x', { method: 'POST', body });
+
+  it('returns the parsed object', async () => {
+    const result = await readJsonBody<{ slug: string }>(post('{"slug":"pargo_rojo"}'));
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.body.slug).toBe('pargo_rojo');
+  });
+
+  // A malformed body is a client error; it used to surface as a 500 on the
+  // routes that did not guard `request.json()`.
+  it('answers 400 for malformed JSON rather than throwing', async () => {
+    const result = await readJsonBody(post('{not json'));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.response.status).toBe(400);
+      expect(await result.response.json()).toEqual({
+        success: false,
+        error: 'Invalid JSON body',
+      });
+    }
+  });
+
+  it.each(['null', '"a string"', '42'])('answers 400 for a non-object body (%s)', async (body) => {
+    const result = await readJsonBody(post(body));
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.response.status).toBe(400);
   });
 });

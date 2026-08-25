@@ -48,8 +48,19 @@ export function CookingHistory({ recipeSlug }: CookingHistoryProps) {
     setError(null);
 
     try {
+      // Send the browser's own calendar date so "today" means the cook's
+      // today, not the serverless region's.
+      const now = new Date();
+      const localDate = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, '0'),
+        String(now.getDate()).padStart(2, '0'),
+      ].join('-');
+
       const response = await fetch(`/api/recipes/${recipeSlug}/cooking-history`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ localDate, tzOffsetMinutes: now.getTimezoneOffset() }),
       });
 
       const data = await response.json();

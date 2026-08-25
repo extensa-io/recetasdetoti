@@ -9,7 +9,6 @@ interface RecipeMenuProps {
   recipeSlug: string;
   recipeTitle: string;
   recipeDescription?: string;
-  recipeLanguage?: string;
   hasBilingualData?: boolean;
 }
 

@@ -8,7 +8,7 @@ This document explains how to set up and use Atlas Search (full-text search) and
 
 - MongoDB Atlas cluster (M0 free tier or higher)
 - Database connected to Atlas (not local MongoDB)
-- Recipes with embeddings generated (run `npm run import-recipes`)
+- Recipes with embeddings generated (run `npm run reembed-recipes`)
 
 ## Setup Instructions
 
@@ -185,7 +185,7 @@ const similar = await searchRecipesVector(result.embedding, {
 
 **Cause**: Recipes don't have embeddings generated.
 
-**Solution**: Run `npm run import-recipes` to generate embeddings for all recipes.
+**Solution**: Run `npm run reembed-recipes` to generate embeddings for all recipes.
 
 ### Search returns low-quality results
 

@@ -45,6 +45,23 @@ export function ok<T>(data: T, init?: ResponseInit): NextResponse {
   return NextResponse.json({ success: true, data }, init);
 }
 
+/**
+ * Read and parse a JSON request body, or produce a 400.
+ *
+ * A malformed body is a client error, so it must not surface as a 500. Routes
+ * used to be split on this: some caught the parse and returned 400, others let
+ * `request.json()` throw into the catch-all. This is the single implementation.
+ */
+export async function readJsonBody<T = Record<string, unknown>>(
+  request: Request
+): Promise<{ ok: true; body: T } | { ok: false; response: NextResponse }> {
+  const body = await request.json().catch(() => null);
+  if (body === null || typeof body !== 'object') {
+    return { ok: false, response: fail(400, 'Invalid JSON body') };
+  }
+  return { ok: true, body: body as T };
+}
+
 /** Narrowing helper so callers can write `if (isDenied(gate)) return gate.response;`. */
 export function isDenied(result: GuardResult): result is { response: NextResponse } {
   return 'response' in result;

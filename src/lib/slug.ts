@@ -1,4 +1,11 @@
 /**
+ * How many `slug`, `slug_2`, `slug_3`… candidates an insert may try before
+ * giving up. Collision retry loops are driven by duplicate-key errors, so
+ * without a cap an unexpected unique-index violation spins forever.
+ */
+export const MAX_SLUG_ATTEMPTS = 50;
+
+/**
  * Converts a string to a URL-friendly slug in snake_case format
  * @param text The text to convert to a slug
  * @returns A snake_case slug suitable for URLs

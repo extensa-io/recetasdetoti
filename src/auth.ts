@@ -36,11 +36,11 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (session?.user) {
         // The MongoDB adapter already loaded the full user document, so read
         // authorization from it directly instead of issuing another query.
-        (session.user as any).id = (user as any).id;
+        session.user.id = user.id;
 
-        const authorization = (user as any).authorization;
+        const authorization = user.authorization;
         if (authorization) {
-          (session.user as any).authorization = {
+          session.user.authorization = {
             isApproved: authorization.isApproved,
             isAdmin: authorization.isAdmin,
             approvedAt: authorization.approvedAt,

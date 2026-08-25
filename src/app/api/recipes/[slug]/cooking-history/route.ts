@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, isDenied } from '@/lib/api-guard';
+import { requireApproved, isDenied, readJsonBody } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
 import { getCookingHistoryCollection } from '@/server/models/cooking-history.model';
 import { Filter, ObjectId } from 'mongodb';
@@ -98,10 +98,34 @@ export async function POST(
       );
     }
 
-    // Get today's date (start and end of day)
+    // "Today" has to mean the cook's today, not the serverless region's. The
+    // client sends its own calendar date and UTC offset; without them (curl, an
+    // older client) we fall back to the server's local day, which is what this
+    // route used to do unconditionally.
     const now = new Date();
-    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    // A missing or malformed body is not an error here, just a fall back to the
+    // server's day, so the 400 that `readJsonBody` builds is discarded.
+    const parsed = await readJsonBody<{ localDate?: unknown; tzOffsetMinutes?: unknown }>(request);
+    const localDate = parsed.ok ? parsed.body.localDate : undefined;
+    const tzOffsetMinutes = parsed.ok ? parsed.body.tzOffsetMinutes : undefined;
+
+    let startOfDay: Date;
+    if (
+      typeof localDate === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(localDate) &&
+      typeof tzOffsetMinutes === 'number' &&
+      Number.isInteger(tzOffsetMinutes) &&
+      Math.abs(tzOffsetMinutes) <= 14 * 60
+    ) {
+      // `getTimezoneOffset()` is minutes to ADD to local time to reach UTC, so
+      // local midnight is the UTC midnight of that date plus the offset.
+      const [year, month, day] = localDate.split('-').map(Number);
+      startOfDay = new Date(Date.UTC(year, month - 1, day) + tzOffsetMinutes * 60_000);
+    } else {
+      startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    }
+
+    const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
 
     // Check if already recorded today
     const cookingHistoryCollection = await getCookingHistoryCollection();
@@ -117,8 +141,8 @@ export async function POST(
     if (existingToday) {
       return NextResponse.json({
         success: true,
-        message: 'Already recorded today',
         data: {
+          message: 'Already recorded today',
           cookedAt: existingToday.cookedAt,
         },
       });
@@ -138,8 +162,8 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      message: 'Cooking event recorded',
       data: {
+        message: 'Cooking event recorded',
         cookedAt: now,
       },
     });
@@ -188,8 +212,8 @@ export async function DELETE(
 
     return NextResponse.json({
       success: true,
-      message: 'Cooking history deleted',
       data: {
+        message: 'Cooking history deleted',
         deletedCount: result.deletedCount,
       },
     });

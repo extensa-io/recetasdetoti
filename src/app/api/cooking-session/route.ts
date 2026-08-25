@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Added to cooking session',
+      data: { message: 'Added to cooking session' },
     });
   } catch (error) {
     console.error('Cooking session add error:', error);
@@ -138,8 +138,7 @@ export async function DELETE(request: NextRequest) {
 
       return NextResponse.json({
         success: true,
-        message: 'Removed from cooking session',
-        data: { deletedCount: result.deletedCount },
+        data: { message: 'Removed from cooking session', deletedCount: result.deletedCount },
       });
     }
 
@@ -149,8 +148,7 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: 'Cooking session cleared',
-      data: { deletedCount: result.deletedCount },
+      data: { message: 'Cooking session cleared', deletedCount: result.deletedCount },
     });
   } catch (error) {
     console.error('Cooking session delete error:', error);

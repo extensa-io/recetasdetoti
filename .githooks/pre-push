@@ -1,10 +1,27 @@
 #!/bin/bash
 
-# Git pre-push hook — run tests then build before pushing to remote
+# Git pre-push hook — run lint, then tests, then build before pushing to remote
+#
+# Lint runs here rather than in the build: `next.config.mjs` keeps
+# `eslint.ignoreDuringBuilds: true` so a stray warning can never block a Vercel
+# deploy, but errors still have to be fixed before code leaves the machine.
 
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 
-echo "Running test suite before push (branch: $BRANCH)..."
+echo "Running lint before push (branch: $BRANCH)..."
+echo ""
+
+npm run lint
+
+if [ $? -ne 0 ]; then
+  echo ""
+  echo "Lint failed. Push aborted."
+  echo "Fix the lint errors and try again."
+  exit 1
+fi
+
+echo ""
+echo "Lint passed. Running test suite..."
 echo ""
 
 npm run test -- --run

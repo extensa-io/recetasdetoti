@@ -56,7 +56,6 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
                 recipeSlug={recipe.slug}
                 recipeTitle={recipe.title}
                 recipeDescription={undefined}
-                recipeLanguage={recipe.language}
                 hasBilingualData={!!recipe.bilingualData}
               />
             </div>
@@ -112,7 +111,6 @@ export function RecipePageClient({ recipe }: RecipePageClientProps) {
               recipeSlug={recipe.slug}
               recipeTitle={recipe.title}
               recipeDescription={undefined}
-              recipeLanguage={recipe.language}
               hasBilingualData={!!recipe.bilingualData}
             />
           </div>

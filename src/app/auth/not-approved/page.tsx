@@ -21,7 +21,7 @@ export default function NotApprovedPage() {
 
         <div className="mb-6 p-4 bg-secondary-50 rounded-lg">
           <p className="text-sm text-chocolate-700">
-            <strong>What's next?</strong>
+            <strong>What&apos;s next?</strong>
             <br />
             You will receive a notification once your account has been approved. This usually takes 24-48 hours.
           </p>

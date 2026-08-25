@@ -9,6 +9,7 @@ import {
   BILINGUAL_LANGUAGES,
   detectLanguageFromContent,
   languageMarkerScores,
+  reconcileDetectedLanguage,
 } from '@/lib/bilingual';
 
 describe('BILINGUAL_LANGUAGES', () => {
@@ -124,5 +125,37 @@ describe('languageMarkerScores', () => {
     expect(scores.es).toBeGreaterThan(0);
     expect(scores.es).toBeGreaterThan(scores.pt);
     expect(Object.keys(scores).sort()).toEqual(['es', 'fr', 'it', 'pt']);
+  });
+});
+
+describe('reconcileDetectedLanguage', () => {
+  const spanish =
+    'Ingredientes: 2 cucharadas de aceite de oliva, 1 cebolla picada. ' +
+    'Preparación: sofreír la cebolla hasta que esté dorada, añadir el pimentón.';
+
+  it('passes a non-English verdict straight through', () => {
+    expect(reconcileDetectedLanguage('it', spanish)).toEqual({ language: 'it', overridden: false });
+  });
+
+  // A wrong 'en' is the damaging direction: it skips translation and stores
+  // foreign text in `content`.
+  it('overrides en when the markers clearly disagree', () => {
+    expect(reconcileDetectedLanguage('en', spanish)).toEqual({ language: 'es', overridden: true });
+  });
+
+  it('leaves en alone for genuinely English content', () => {
+    const english = 'Ingredients: 2 tablespoons olive oil, 1 chopped onion. Saute until golden.';
+    expect(reconcileDetectedLanguage('en', english)).toEqual({ language: 'en', overridden: false });
+  });
+
+  // One loanword must not trigger a translation of an English recipe.
+  it('leaves en alone when only a single marker matches', () => {
+    const english = 'Ingredients: 700 g white beans, 1 onion. Cook until tender, al gusto.';
+    expect(reconcileDetectedLanguage('en', english)).toEqual({ language: 'en', overridden: false });
+  });
+
+  it('never overrides a non-English verdict with en', () => {
+    const english = 'Ingredients: flour, salt, eggs. Mix and bake.';
+    expect(reconcileDetectedLanguage('es', english)).toEqual({ language: 'es', overridden: false });
   });
 });

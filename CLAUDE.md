@@ -43,7 +43,6 @@ npm run test:watch
 npm run test:coverage
 
 # Admin scripts (require running MongoDB)
-npm run import-recipes   # bulk import from assets/md/*.md
 npm run reembed-recipes  # re-embed all recipes + rebuild vector index (--dry-run to preview)
 npm run eval-search      # relevance metrics on a labelled query set (--baseline, --verbose)
 npm run search-stats     # what real searches did: CTR, failed queries (--days N)
@@ -80,14 +79,13 @@ src/
 │   ├── anthropic.ts        # Anthropic client, generateRecipeResponse()
 │   ├── bilingual.ts        # generateBilingualData(), BILINGUAL_LANGUAGES
 │   ├── cuisines.ts         # CUISINES const array + Cuisine type
-│   └── slug.ts             # generateSlug(), generateUniqueSlug()
+│   └── slug.ts             # generateSlug(), MAX_SLUG_ATTEMPTS
 └── server/                 # server-only code
     ├── models/             # TypeScript interfaces + getCollection() factories
-    ├── repositories/       # BaseRepository + typed subclasses (used by import scripts)
-    └── services/           # business logic (EmbeddingService, RecipeService, ImportService)
+    └── services/           # business logic (EmbeddingService, search.service, search-submit)
 
 tests/                      # Vitest unit tests — mirrors src/ structure
-assets/md/                  # 75+ markdown recipe source files for bulk import
+assets/md/                  # 79 markdown recipe sources; archive only, the importer is deleted
 scripts/                    # standalone admin/maintenance scripts (tsx)
 docs/ATLAS_SEARCH.md        # Atlas Search setup guide
 ```
@@ -126,6 +124,18 @@ All routes under `src/app/api/`. All except `/api/health` require an authenticat
 | `/api/ai/chat` | POST | Any | Claude cooking assistant with recipe RAG context |
 | `/api/share/email` | POST | Any | Send recipe share email via Brevo (HTML-escaped, URL must be same-origin, rate-limited) |
 | `/api/user/search-preferences` | GET/POST | Any | Manage `autoSelectTopResult` preference |
+| `/api/cooking-session` | GET/POST/DELETE | Any | Multi-recipe cooking session (`?slug=` removes one, no slug clears all) |
+| `/api/cooking-session/ingredients` | GET | Any | Consolidated shopping list across session recipes (one Claude call) |
+| `/api/admin/users` | GET | Admin | List users, unapproved first |
+| `/api/admin/users/[id]` | PATCH | Admin | Approve/revoke a user (cannot self-revoke or revoke an admin) |
+
+The UI does **not** search through `GET /api/search`; it posts to the
+`runSearchAction` server action in `src/app/actions/search.ts`, which calls
+`submitSearch()`. The route is kept for `curl` and eval parity.
+
+Request bodies are read with `readJsonBody()` from `src/lib/api-guard.ts`, which
+returns a 400 for malformed or non-object bodies. See `CONTEXT.md` for the full
+inventory and the rules for adding routes.
 
 ### Recipe Creation AI Pipeline (POST /api/recipes)
 
@@ -278,7 +288,7 @@ close to arbitrary. Original-language ingredient names are what let a foreign
 query term ("pargo") reach an English-titled recipe.
 
 All three write paths (`POST /api/recipes`, `PUT /api/recipes/[slug]`,
-`ImportService`) pass structured fields to `generateRecipeEmbedding()`, which
+the repair script) pass structured fields to `generateRecipeEmbedding()`, which
 builds the card internally so the three cannot drift apart. Note that the PUT
 route regenerates the vector when any card-relevant field changes, not just
 title/content.
@@ -309,11 +319,17 @@ alone. It is a heuristic: anything that *rewrites* content must use AI detection
 as `POST /api/recipes` does. `languageMarkerScores()` exposes the raw counts so
 repair tooling can flag low-confidence classifications for AI adjudication.
 
-**Known data defect.** `ImportService` does not translate. For a non-English
-recipe it stores the original text as `content`, violating the invariant below,
-and all `source: 'markdown_import'` recipes are affected. The bilingual route
-compounds it by setting `language` and `bilingualData` without populating
-`originalContent` or translating. Repairing this is pending.
+**Invariant status.** `content` = English holds across all 115 recipes as of
+2026-08-24. The deleted bulk importer never translated, so its non-English rows
+violated it; those were repaired by `npm run repair-languages`, which is
+idempotent, backs the collection up first, and never touches titles.
+
+The last offender was not an importer row at all: it came from
+`POST /api/recipes`, where an unparseable (fenced) validation reply silently
+defaulted `language` to `'en'` and skipped translation. Both holes are now closed
+— see `parseModelJson()` and `reconcileDetectedLanguage()`. Note that
+`POST /api/recipes/[slug]/bilingual` still does not translate; it only generates
+`bilingualData` from the text it is given.
 
 Bilingual recipes store:
 - `content` — English version
@@ -328,9 +344,9 @@ Bilingual recipes store:
 
 No ORM — raw MongoDB driver throughout.
 
-`BaseRepository<T>` (`src/server/repositories/base.repository.ts`) provides: `findById`, `find`, `search` (paginated), `create`, `update`, `delete`, `count`, `exists`, `aggregate`, `distinct`. The `search()` method supports `$text` scoring and returns `PaginatedResult<T>`.
+One pattern, no abstraction over the driver: each file in `src/server/models/` owns a collection and exports its interface, a `get*Collection()` factory, and the queries for it as plain functions (e.g. `findProgress`, `upsertProgress`, `deleteProgress` in `user-recipe-progress.model.ts`).
 
-`RecipeRepository` overrides `search()` to always strip `embedding.vector` from results.
+`src/server/repositories/` no longer exists. `BaseRepository`, `RecipeRepository`, and `RecipeService` were deleted along with the importer they served; do not reintroduce a repository or service layer.
 
 ### Database Collections
 
@@ -346,7 +362,7 @@ No ORM — raw MongoDB driver throughout.
 ### Key Conventions
 
 - **Slugs**: snake_case with `_` separators (not hyphens). Collision resolution appends `_<counter>` (lib) or `_<timestamp>` (POST route).
-- **No embedding vectors in responses**: `GET /api/recipes`, `GET /api/recipes/[slug]`, the recipe detail page, and `RecipeRepository.search()` all project out `embedding.vector`. Hot slug lookups (progress, cooking-history, cooking-session) project `_id` only.
+- **No embedding vectors in responses**: `GET /api/recipes`, `GET /api/recipes/[slug]`, the recipe detail page, and every model read path all project out `embedding.vector`. Hot slug lookups (progress, cooking-history, cooking-session) project `_id` only.
 - **Next.js 15 async params**: All route handlers and pages use `const { slug } = await context.params`.
 - **API responses**: `{ success: boolean, data?, error? }` — consistent throughout.
 - **`force-dynamic`**: Root layout exports this to disable static generation globally.

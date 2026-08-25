@@ -46,12 +46,55 @@ function isPrivateIPv4(ip: string): boolean {
   );
 }
 
+/**
+ * Expand an IPv6 address to its eight 16-bit groups, or null if it does not
+ * parse. `net.isIP` has already vouched for the syntax by the time this runs.
+ */
+function ipv6Groups(addr: string): number[] | null {
+  const [head, tail, ...rest] = addr.split('::');
+  if (rest.length > 0) return null;
+
+  const parse = (part: string) =>
+    part === '' ? [] : part.split(':').map((group) => parseInt(group, 16));
+
+  let groups: number[];
+  if (tail === undefined) {
+    groups = parse(head);
+  } else {
+    const left = parse(head);
+    const right = parse(tail);
+    const fill = 8 - left.length - right.length;
+    if (fill < 0) return null;
+    groups = [...left, ...Array(fill).fill(0), ...right];
+  }
+
+  return groups.length === 8 && groups.every((g) => Number.isInteger(g)) ? groups : null;
+}
+
 function isPrivateIPv6(ip: string): boolean {
   const addr = ip.toLowerCase();
 
   // IPv4-mapped / -embedded addresses: validate the embedded v4.
-  const mapped = addr.match(/(?:::ffff:|::)((?:\d{1,3}\.){3}\d{1,3})$/);
-  if (mapped) return isPrivateIPv4(mapped[1]);
+  //
+  // The dotted-quad form is not enough. `new URL()` normalises
+  // `[::ffff:127.0.0.1]` to `[::ffff:7f00:1]`, so a text match on
+  // `127.0.0.1` never fires and the address used to read as public — a
+  // straightforward way to reach loopback or link-local metadata. Decode the
+  // low 32 bits instead, whichever notation the caller used.
+  const groups = ipv6Groups(addr);
+  if (groups) {
+    const [a, b, c, d, e, f, g, h] = groups;
+    const isV4Prefix =
+      a === 0 && b === 0 && c === 0 && d === 0 && e === 0 && (f === 0 || f === 0xffff);
+    // 64:ff9b::/96 is the well-known NAT64 prefix, which embeds a v4 address
+    // the same way.
+    const isNat64 = a === 0x64 && b === 0xff9b && c === 0 && d === 0 && e === 0 && f === 0;
+
+    if ((isV4Prefix || isNat64) && !(g === 0 && h === 0 && f === 0)) {
+      const embedded = [g >> 8, g & 0xff, h >> 8, h & 0xff].join('.');
+      return isPrivateIPv4(embedded);
+    }
+  }
 
   if (addr === '::1' || addr === '::') return true;   // loopback / unspecified
   if (addr.startsWith('fe80')) return true;           // link-local

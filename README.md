@@ -16,7 +16,7 @@ AI-powered recipe management application, featuring full-text search, semantic s
 
 ## Tech Stack
 
-- **Framework**: [Next.js 16](https://nextjs.org/) with App Router
+- **Framework**: [Next.js 15](https://nextjs.org/) with App Router
 - **Language**: TypeScript
 - **Database**: MongoDB Atlas (with vector search)
 - **AI/ML**:
@@ -28,7 +28,7 @@ AI-powered recipe management application, featuring full-text search, semantic s
 
 ## Prerequisites
 
-- Node.js 18+ and npm
+- Node.js 20 (see `.nvmrc`) and npm
 - MongoDB Atlas account (free tier available)
 - Anthropic API key
 - Voyage AI API key

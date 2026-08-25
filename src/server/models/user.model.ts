@@ -13,31 +13,12 @@ export interface IUser {
     approvedAt?: Date;
     approvedBy?: ObjectId;
   };
-  preferences?: {
-    cuisine?: string[];
-    dietaryRestrictions?: string[];
-    allergies?: string[];
-    skillLevel?: 'beginner' | 'intermediate' | 'advanced';
-    preferredLanguage?: 'en' | 'es';
-    servingSize?: number;
-  };
   searchPreferences?: {
     autoSelectTopResult: boolean;
   };
-  savedRecipes?: ObjectId[];
-  favoriteRecipes?: ObjectId[];
   recentlyViewed?: Array<{
     recipeId: ObjectId;
     viewedAt: Date;
-  }>;
-  mealPlans?: Array<{
-    date: Date;
-    recipes: ObjectId[];
-  }>;
-  shoppingLists?: Array<{
-    name: string;
-    items: string[];
-    createdAt: Date;
   }>;
   createdAt?: Date;
   updatedAt?: Date;

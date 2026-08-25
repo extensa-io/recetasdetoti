@@ -1,7 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, isDenied } from '@/lib/api-guard';
+import { rateLimit } from '@/lib/rate-limit';
 import { getRecipeCollection } from '@/server/models/recipe.model';
-import { generateBilingualData, BILINGUAL_LANGUAGES, detectLanguageFromContent } from '@/lib/bilingual';
+import {
+  generateBilingualData,
+  BILINGUAL_LANGUAGES,
+  LANGUAGE_NAMES,
+  detectLanguageFromContent,
+} from '@/lib/bilingual';
+import { buildSearchText } from '@/lib/search-text';
 import { EmbeddingService } from '@/server/services/embedding.service';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
@@ -18,6 +25,15 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const { slug } = await context.params;
 
+    // Two Claude calls plus a Voyage call per request, so it gets the same
+    // denial-of-wallet guard as the other AI-backed routes.
+    if (!rateLimit(`bilingual:${gate.user.id}`, 30, 60 * 60 * 1000).allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many bilingual generations. Please try again later.' },
+        { status: 429 }
+      );
+    }
+
     const recipesCollection = await getRecipeCollection();
     const recipe = await recipesCollection.findOne({ slug } as Filter<IRecipe>);
 
@@ -28,8 +44,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     // Prefer originalContent (the native-language text); fall back to content
     const sourceText = recipe.originalContent ?? recipe.content;
 
-    // Only trust stored language if it's already a known bilingual language (it/fr/pt).
-    // If stored as 'en' or 'es', it may have been misdetected — re-derive from content.
+    // Only trust the stored language if it is already a known bilingual language.
+    // If stored as 'en', it may have been misdetected — re-derive from content.
     const storedLanguage = recipe.language;
     const language = (storedLanguage && BILINGUAL_LANGUAGES.has(storedLanguage))
       ? storedLanguage
@@ -39,7 +55,12 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json(
         {
           success: false,
-          error: `Bilingual data is only supported for Italian, French, and Portuguese recipes. Detected language: "${language}".`,
+          // Built from BILINGUAL_LANGUAGES so the copy cannot drift from the
+          // set again, as it did when Spanish was added.
+          error:
+            `Bilingual data is only supported for ${[...BILINGUAL_LANGUAGES]
+              .map((code) => LANGUAGE_NAMES[code] ?? code)
+              .join(', ')} recipes. Detected language: "${language}".`,
         },
         { status: 400 }
       );
@@ -53,7 +74,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const update: Partial<IRecipe> = { bilingualData, language, updatedAt: new Date() };
+    const update: Partial<IRecipe> = {
+      bilingualData,
+      language,
+      // `buildSearchText` folds original-language ingredients and the vocab
+      // legend into the lexical index, so the same data that invalidates the
+      // vector invalidates searchText. Regenerating only the vector left
+      // queries like "pargo" unable to match on the text sub-pipeline.
+      searchText: buildSearchText(recipe.title, recipe.content, {
+        originalContent: recipe.originalContent,
+        bilingualData,
+      }),
+      updatedAt: new Date(),
+    };
 
     // The embedding card includes original-language ingredient names, which come
     // from bilingualData — that is what lets a foreign query term reach an

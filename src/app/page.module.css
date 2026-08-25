@@ -126,13 +126,6 @@
     font-size: 3rem;
   }
 
-  .features {
-    gap: 1rem;
-  }
-
-  .featureCard {
-    max-width: 18rem;
-  }
 }
 
 @media (max-width: 768px) {

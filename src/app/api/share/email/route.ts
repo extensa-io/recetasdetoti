@@ -1,10 +1,14 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, isDenied } from '@/lib/api-guard';
+import { NextRequest } from 'next/server';
+import { requireApproved, isDenied, readJsonBody, ok, fail } from '@/lib/api-guard';
 import { rateLimit } from '@/lib/rate-limit';
 
 const BREVO_API_KEY = process.env.BREVO_API_KEY;
 const BREVO_API_URL = 'https://api.brevo.com/v3/smtp/email';
-const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || 'noreply@recetasdetoti.com';
+// Must be an address verified in Brevo, or the send is rejected upstream.
+// `recetas@extensa.io` is the verified sender; the previous default
+// (`noreply@recetasdetoti.com`) was not, so an unset env var meant every share
+// email failed.
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || 'recetas@extensa.io';
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || 'Recetas de Toti';
 const APP_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || process.env.NEXTAUTH_URL || '').replace(/\/$/, '');
 
@@ -18,12 +22,18 @@ function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
-// Only allow links back to our own app.
+/**
+ * Only allow links back to our own app.
+ *
+ * Fails closed: an unconfigured `APP_ORIGIN` used to degrade this to a
+ * protocol-only check, which let a misconfigured deployment mail arbitrary
+ * links from our sender address. The caller treats a missing origin as
+ * misconfiguration instead, so the check itself can assume it is set.
+ */
 function isAllowedRecipeUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    if (!APP_ORIGIN) return true; // origin not configured — fall back to protocol check
     return parsed.origin === new URL(APP_ORIGIN).origin;
   } catch {
     return false;
@@ -39,23 +49,31 @@ export async function POST(request: NextRequest) {
     // Rate limit per user: 10 shares per hour.
     const limit = rateLimit(`share-email:${gate.user.id}`, 10, 60 * 60 * 1000);
     if (!limit.allowed) {
-      return NextResponse.json(
-        { error: 'Too many share emails. Please try again later.' },
-        { status: 429 }
-      );
+      return fail(429, 'Too many share emails. Please try again later.');
     }
 
     // Check if Brevo API key is configured
     if (!BREVO_API_KEY) {
       console.error('BREVO_API_KEY is not configured');
-      return NextResponse.json(
-        { error: 'Email service is not configured' },
-        { status: 500 }
-      );
+      return fail(500, 'Email service is not configured');
     }
 
-    const body = await request.json();
-    const { to, recipeTitle, recipeDescription, recipeUrl } = body;
+    // Without a known origin there is nothing to validate the recipe link
+    // against, and mailing an unvalidated link from our sender is worse than
+    // refusing to send at all.
+    if (!APP_ORIGIN) {
+      console.error('NEXT_PUBLIC_API_URL / NEXTAUTH_URL is not configured');
+      return fail(500, 'Email service is not configured');
+    }
+
+    const parsed = await readJsonBody<{
+      to?: unknown;
+      recipeTitle?: unknown;
+      recipeDescription?: unknown;
+      recipeUrl?: unknown;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { to, recipeTitle, recipeDescription, recipeUrl } = parsed.body;
 
     // Validate required fields
     if (
@@ -64,27 +82,18 @@ export async function POST(request: NextRequest) {
       typeof recipeUrl !== 'string' ||
       !to || !recipeTitle || !recipeUrl
     ) {
-      return NextResponse.json(
-        { error: 'Missing required fields: to, recipeTitle, recipeUrl' },
-        { status: 400 }
-      );
+      return fail(400, 'Missing required fields: to, recipeTitle, recipeUrl');
     }
 
     // Validate email format
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(to)) {
-      return NextResponse.json(
-        { error: 'Invalid email address' },
-        { status: 400 }
-      );
+      return fail(400, 'Invalid email address');
     }
 
     // Validate the link points back to our app.
     if (!isAllowedRecipeUrl(recipeUrl)) {
-      return NextResponse.json(
-        { error: 'Invalid recipe URL' },
-        { status: 400 }
-      );
+      return fail(400, 'Invalid recipe URL');
     }
 
     // Escape user-controlled content before it enters the HTML body.
@@ -230,20 +239,13 @@ This email was sent from Recetas de Toti
     }
 
     const data = await response.json();
-    console.log('Email sent successfully:', data);
+    console.log('Share email sent, messageId:', data.messageId);
 
-    return NextResponse.json({
-      success: true,
-      message: 'Email sent successfully',
-      messageId: data.messageId,
-    });
+    return ok({ message: 'Email sent successfully', messageId: data.messageId });
   } catch (error) {
     console.error('Error sending email:', error);
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : 'Failed to send email',
-      },
-      { status: 500 }
-    );
+    // Brevo's own message is kept: "unrecognised recipient" and similar are
+    // actionable for the sender, and this route is behind approval-only auth.
+    return fail(500, error instanceof Error ? error.message : 'Failed to send email');
   }
 }

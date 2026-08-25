@@ -15,7 +15,6 @@
     "test:ui": "vitest --ui",
     "test:coverage": "vitest --coverage",
     "docker": "docker-compose up",
-    "import-recipes": "tsx --env-file=.env scripts/import-recipes.ts",
     "clear-recipes": "tsx --env-file=.env scripts/clear-recipes.ts",
     "setup-admin": "tsx --env-file=.env scripts/setup-admin.ts",
     "reembed-recipes": "tsx --env-file=.env scripts/reembed-recipes.ts",

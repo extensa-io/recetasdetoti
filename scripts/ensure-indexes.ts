@@ -26,11 +26,6 @@ async function ensureAllIndexes() {
     );
 
     await recipesCollection.createIndex(
-      { tags: 1 },
-      { name: 'tags_index' }
-    );
-
-    await recipesCollection.createIndex(
       { createdAt: -1 },
       { name: 'created_at_index' }
     );

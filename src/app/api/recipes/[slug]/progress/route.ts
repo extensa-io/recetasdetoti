@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, isDenied } from '@/lib/api-guard';
+import { requireApproved, isDenied, readJsonBody } from '@/lib/api-guard';
 import { getRecipeCollection } from '@/server/models/recipe.model';
-import { UserRecipeProgressRepository } from '@/server/repositories/user-recipe-progress.repository';
+import {
+  findProgress,
+  upsertProgress,
+  deleteProgress,
+} from '@/server/models/user-recipe-progress.model';
 import { Filter } from 'mongodb';
 import type { IRecipe } from '@/server/models/recipe.model';
 
@@ -47,9 +51,7 @@ export async function GET(
       );
     }
 
-    // Get progress
-    const progressRepo = new UserRecipeProgressRepository();
-    const progress = await progressRepo.findByUserAndRecipe(userId, recipe._id);
+    const progress = await findProgress(userId, recipe._id);
 
     return NextResponse.json({
       success: true,
@@ -93,9 +95,12 @@ export async function POST(
       );
     }
 
-    // Parse request body
-    const body = await request.json();
-    const { checkedIngredients, checkedSteps } = body;
+    const parsed = await readJsonBody<{
+      checkedIngredients?: unknown;
+      checkedSteps?: unknown;
+    }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { checkedIngredients, checkedSteps } = parsed.body;
 
     // Validate input: arrays of non-negative integers only
     if (!isIndexArray(checkedIngredients) || !isIndexArray(checkedSteps)) {
@@ -105,9 +110,7 @@ export async function POST(
       );
     }
 
-    // Upsert progress
-    const progressRepo = new UserRecipeProgressRepository();
-    const progress = await progressRepo.upsertProgress(
+    const progress = await upsertProgress(
       userId,
       recipe._id,
       checkedIngredients,
@@ -153,9 +156,7 @@ export async function DELETE(
       );
     }
 
-    // Delete progress
-    const progressRepo = new UserRecipeProgressRepository();
-    const deleted = await progressRepo.deleteByUserAndRecipe(userId, recipe._id);
+    const deleted = await deleteProgress(userId, recipe._id);
 
     return NextResponse.json({
       success: true,

@@ -131,7 +131,16 @@ export function classifySearchError(error: any): SearchUnavailableError | null {
 
   if (isAtlasUnsupported) return unavailable('atlas-unsupported');
 
-  const isIndexMissing = error?.codeName === 'IndexNotFound' || message.includes('index');
+  // Match the "index isn't there" phrasings specifically. A bare
+  // `message.includes('index')` also caught unrelated failures — anything
+  // mentioning `recipe_search_index` in a stack, for instance — and reported
+  // them to the user as a missing index.
+  const isIndexMissing =
+    error?.codeName === 'IndexNotFound' ||
+    /index not found/i.test(message) ||
+    /no such index/i.test(message) ||
+    /unknown search index/i.test(message) ||
+    /index .* (?:not found|does not exist)/i.test(message);
   if (isIndexMissing) return unavailable('index-missing');
 
   return null;

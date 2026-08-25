@@ -1,4 +1,5 @@
 import { anthropic } from '@/lib/anthropic';
+import { parseModelJson } from '@/lib/model-json';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 
 // Re-exported so existing server-side imports keep working. The definitions live
@@ -61,8 +62,7 @@ Rules:
 
     const raw = response.content[0].type === 'text' ? response.content[0].text.trim() : '';
     if (!raw) return null;
-    const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '');
-    return JSON.parse(cleaned) as BilingualData;
+    return parseModelJson<BilingualData>(raw);
   } catch (error) {
     console.error('generateBilingualData failed:', error);
     return null;
@@ -114,8 +114,13 @@ ${content.slice(0, 6000)}`,
 /**
  * Translate a recipe to English, preserving structure and detail.
  *
- * Shared so the prompt lives in one place. `POST /api/recipes` still inlines its
- * own copy of this prompt and should be migrated to this function.
+ * Shared so the prompt lives in one place: `POST /api/recipes` and
+ * `repair-recipe-languages.ts` both translate through here, so a change to the
+ * wording applies to new recipes and repaired ones alike.
+ *
+ * Note that `POST /api/recipes/[slug]/bilingual` does NOT translate — it only
+ * generates `bilingualData` from whatever text it is given. That is why the
+ * repair script exists.
  */
 export async function translateRecipeToEnglish(text: string): Promise<string> {
   const response = await anthropic.messages.create({
@@ -212,6 +217,36 @@ export function detectLanguageFromContent(_title: string, content: string): Reci
   }
 
   return bestScore >= MIN_MARKER_HITS ? best : 'en';
+}
+
+/**
+ * Second-guess an `'en'` language verdict using the marker heuristic.
+ *
+ * AI detection decides whether content gets rewritten, so it stays in charge —
+ * but a wrong `'en'` is uniquely damaging: it skips translation and bilingual
+ * generation, and stores foreign text in `content`, silently violating the
+ * invariant. That is a defect the user only discovers later, when the recipe
+ * renders monolingual and foreign search terms cannot find it.
+ *
+ * A wrong non-English verdict is self-correcting by comparison: translation runs
+ * and the reviewer sees the result. So the asymmetry is deliberate — markers can
+ * only ever override `'en'`, never the other way round, and only at
+ * `MIN_MARKER_HITS` distinct markers, the same bar `detectLanguageFromContent`
+ * uses.
+ *
+ * Returns the language to act on, plus whether the heuristic overrode the model,
+ * so the caller can log it.
+ */
+export function reconcileDetectedLanguage(
+  detected: string,
+  content: string
+): { language: string; overridden: boolean } {
+  if (detected !== 'en') return { language: detected, overridden: false };
+
+  const heuristic = detectLanguageFromContent('', content);
+  if (heuristic === 'en') return { language: 'en', overridden: false };
+
+  return { language: heuristic, overridden: true };
 }
 
 /**

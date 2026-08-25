@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireApproved, isDenied } from '@/lib/api-guard';
+import { requireApproved, isDenied, readJsonBody } from '@/lib/api-guard';
 import { rateLimit } from '@/lib/rate-limit';
 import { generateRecipeResponse } from '@/lib/anthropic';
 import { getRecipeCollection } from '@/server/models/recipe.model';
@@ -19,7 +19,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { message, includeContext = true } = await request.json();
+    const parsed = await readJsonBody<{ message?: unknown; includeContext?: unknown }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { message, includeContext = true } = parsed.body;
 
     if (!message || typeof message !== 'string') {
       return NextResponse.json(

@@ -45,7 +45,7 @@ export default async function RecipePage({ params, searchParams }: RecipePagePro
       <div className={styles.container}>
         <div className={styles.error}>
           <h1>Recipe Not Found</h1>
-          <p>The recipe you're looking for doesn't exist.</p>
+          <p>The recipe you&apos;re looking for doesn&apos;t exist.</p>
           <Link href={backHref} className={styles.backLink}>
             {cameFromResults ? '← Back to results' : '← Back to Recipes'}
           </Link>
