@@ -1,0 +1,176 @@
+# BACKLOG.md
+
+Unbuilt scope for **Las Recetas de Toti**.
+
+`CONTEXT.md` describes what the app *is*; this file holds what it is not yet.
+Every item below is backed by something in the repository, cited so it can be
+verified rather than trusted. Nothing here is a commitment, and nothing here is a
+speculative product idea: if a feature is listed, the code already implies it.
+
+When an item is finished, delete it here and update `CONTEXT.md` in the same
+change. When something is decided against, move it to "Not planned" so it stops
+coming back.
+
+---
+
+## 1. Built but unreachable
+
+Work that exists in the codebase with no way to use it. These are the cheapest
+wins, since the hard part is already done.
+
+### AI cooking assistant has no UI
+`POST /api/ai/chat` is complete: approval-gated, rate limited at 20/min, and it
+grounds Claude's answer in recipe context. **No component calls it.** Verified by
+searching all of `src/` for `ai/chat`.
+
+Two sub-items if this is picked up:
+- The RAG lookup uses the legacy `$text: { $search: message }` index, not the
+  hybrid search the rest of the app uses, so the assistant retrieves worse
+  context than the search box does (`src/app/api/ai/chat/route.ts:46`).
+- That route is the **only** remaining `$text` consumer, which is the sole reason
+  `text_search_index` still exists (`scripts/ensure-indexes.ts:20`). If the chat
+  moves to hybrid search, that index can be dropped.
+
+---
+
+## 2. Schema exists, feature does not
+
+Fields that are persisted and indexed but never written by any route. Kept
+deliberately (see `CONTEXT.md` section 9), so each one is a decision, not a bug.
+
+- **Ratings and reviews.** `rating` and `reviewCount` on `IRecipe`, plus
+  `rating_index`. The former importer wrote `0`; nothing writes them now.
+- **Recipe photos.** `imageUrl` on `IRecipe`, never written. `next.config.mjs`
+  already allows one remote host (`lh3.googleusercontent.com`, for avatars), so
+  this would need an image host and an upload path. There is currently no upload
+  pipeline: images sent to `extract-from-image` go to Claude and are discarded.
+- **`category`.** A `string[]` written only by the deleted importer.
+
+---
+
+## 3. Decisions pending
+
+- **`GET /api/search`.** Retained for `curl` and eval-harness parity after the UI
+  moved to the `runSearchAction` server action. Keep as a deliberate surface, or
+  delete and give the harness a direct call?
+- **Dark mode.** Not implemented, and the CSS custom properties in `globals.css`
+  are raw primitives (`--cream`, `--ink`) with no semantic layer
+  (`--surface`, `--text`) to swap, so this needs a token redesign first, not just
+  a media query. See `.specs/DESIGN.md` section 1.7.
+
+---
+
+## 4. Backend debt
+
+- **`.env.example` cleanup.** Declares `API_PORT`, `API_HOST`, `RATE_LIMIT_TTL`,
+  and `RATE_LIMIT_MAX`; no code reads any of them. Claude Code's built-in guard on
+  project `.env*` files blocks agent edits, so this one needs a human.
+- **Rate limiting is per-instance.** `src/lib/rate-limit.ts` is an in-memory
+  fixed-window counter, so on Vercel the documented limits are per serverless
+  instance rather than global, and `sweep()` only runs once the map holds 5000
+  entries. The same applies to both search caches in `search.service.ts`. Durable
+  limits would need external state.
+- **`requireAdmin()` does not check `isApproved`.** Documented as safe because
+  admins are approved by construction, and `PATCH /api/admin/users/[id]` refuses
+  to revoke an admin. Still two invariants held apart rather than one.
+- **`ok()`/`fail()` adoption.** Only some handlers use the helpers; the rest
+  hand-roll `NextResponse.json` with the same shape. Worth finishing so the
+  envelope has one implementation.
+- **`GET /api/search/suggest` returns 200 when rate limited**, not 429, so the
+  dropdown never shows an error mid-typing. Deliberate, but it makes the limit
+  invisible to any other caller.
+- **The bilingual route does not translate.** `POST /api/recipes/[slug]/bilingual`
+  generates `bilingualData` from whatever text it is given; it never populates
+  `originalContent` or produces English `content`. Routing it through
+  `translateRecipeToEnglish()` would let it repair a recipe on its own instead of
+  requiring `scripts/repair-recipe-languages.ts`.
+- **`eslint.ignoreDuringBuilds: true`.** Intentional, so a stray warning cannot
+  block a deploy; the pre-push hook runs lint instead. Revisit only if lint starts
+  being ignored in practice.
+
+---
+
+## 5. UI and design debt
+
+Full detail, with counts and file names, is in `.specs/DESIGN.md` section 6. The
+items worth scheduling:
+
+- **Two palettes for the same semantics.** `#E34234` appears 47 times hardcoded in
+  CSS Modules against `--tomato #c0392b` 25 times, sometimes on the same element
+  in different files. Converting the four Tailwind-styled files (the three
+  `auth/*` pages and `SignInButton`) onto tokens would let the Tailwind colour
+  scales be deleted.
+- **Tokens written with hardcoded fallbacks.** Every usage is
+  `var(--tomato, #c0392b)`, duplicating the hex app-wide; one is simply wrong
+  (`var(--ink, #3B2F2F)` where `--ink` is `#1a1208`).
+- **Tailwind's gray ramp leaked into CSS Modules** with no token: `#e5e7eb` 32
+  times, `#6b7280` 15, `#9ca3af` 13, and more, all clashing with the warm
+  neutrals.
+- **Two eras of page chrome.** `admin/users` and `recipes/new` share a
+  white-to-`#fef2f2` gradient design unrelated to the cookbook palette used by
+  the rest of the app.
+- **Four duplicated stylesheets**: the two recipe forms share about 200 lines and
+  break at different widths; `RecipeMenu` and `CookingHistory` duplicate the whole
+  confirm-dialog block; `RecipeContent` and `CookingIngredients` duplicate the
+  ingredients box.
+- **No spacing, radius, or type scale**: 33 font sizes, 67 padding combinations,
+  10 radii, 11 shadows, with `--text-recipe` the only sizing token.
+- **Breakpoint drift**: `640px` in three files against `768px` in seven for the
+  same intent.
+- **Six rotation animations**, five of them named `spin` with two different
+  bodies.
+- **`manifest.ts` `background_color: #FFF8DC`** matches no CSS token, so the PWA
+  splash differs from `--cream`.
+- **Unstyled error surfaces**: `error.tsx`, `global-error.tsx`, `not-found.tsx`,
+  and the recipe edit page use inline styles and carry none of the brand.
+
+---
+
+## 6. Accessibility
+
+Present state is recorded in `.specs/DESIGN.md` section 4.5. `SearchBar` is the
+reference implementation; these are the gaps against it.
+
+- **Modals lack dialog semantics.** `SearchSettings`, `RecipeMenu` (delete and
+  share), and `CookingHistory` (reset) have no `role="dialog"`, no `aria-modal`,
+  no focus trap, and no Escape handler; their overlays are click-catching `div`s.
+  `CookingSessionBar` is the only component that does this correctly.
+- **`RecipeMenu`'s dropdown** has no `role="menu"`/`menuitem`, no
+  `aria-expanded`, and no Escape handler, unlike `SignInButton`'s menu.
+- **`BilingualRecipeContent`** English ingredient and step cells are click
+  targets with no role, `tabIndex`, or key handler, so the bilingual view is
+  mouse-only.
+- **No focus-visible styling.** The `0 0 0 3px rgba(227,66,52,.1)` ring is
+  copy-pasted into three files and covers only text inputs; buttons, links, chips,
+  and menu items have no focus style at all.
+- **No `prefers-reduced-motion`** anywhere, despite six animations.
+- **Vocab tooltips rely on the native `title` attribute**, which is unavailable to
+  touch and most screen readers.
+- **`RecipeMenu` uses the deprecated `onKeyPress`**; no skip link exists; avatars
+  use raw `<img>` rather than `next/image`.
+
+---
+
+## 7. Testing
+
+- **Component coverage is one file.** Only `SearchBar` has behavioural tests. The
+  cooking-session flow, the bilingual view, and the two recipe forms have none,
+  and components are excluded from the coverage thresholds, so this is invisible
+  in the numbers.
+- **The eval harness labels are hand-written.** `CONTEXT.md` section 7.1 says to
+  treat `forbidden` and `no-answer` as hard gates and `false-strong` as soft
+  signal; real click data from `npm run search-stats` is the better source and
+  could replace some labels.
+
+---
+
+## Not planned
+
+Recorded so these do not get re-proposed. Rationale in `CONTEXT.md` section 1.
+
+- **Reviving the bulk markdown importer.** Deleted 2026-08-24 and never to be run
+  again. `assets/md/` stays as an archive that nothing reads.
+- **Public signup, multi-tenancy, offline mode, an ORM, a client state library, a
+  form library, a schema validator.** All absent by choice.
+- **Rewriting original-language recipe titles.** Deliberate: "Lentejas" and
+  "Ragù Napoletano" stay as they are, even when `content` is English.
