@@ -175,13 +175,28 @@ reference implementation; these are the gaps against it.
   test the search and cooking flows. This also clears the last open advisory: a
   vulnerable `postcss` nested inside `next` itself, unreachable from the root
   `postcss` pin and only fixable by moving to 16.
-- **`@auth/mongodb-adapter` declares `mongodb: "^6"`.** The driver was moved to
-  `^7.6.0` on 2026-08-28; typecheck and the full suite pass, but the peer range is
-  unmet, so every explicit `npm install <pkg>` needs `--legacy-peer-deps` or it
-  hard-fails on the conflict. Drop the flag once Auth.js ships an adapter with a
-  `^7` peer range. Note that installing with that flag silently omits optional
-  peers: it dropped `@testing-library/dom` once, which is now pinned explicitly
-  in `devDependencies` to stop it happening again.
+- **`@auth/mongodb-adapter` declares `mongodb: "^6"`, forced to `^7` by an
+  override.** The driver moved to `^7.6.0` on 2026-08-28. The unmet peer broke
+  production deploys outright (Vercel's `npm install` resolves against a clean
+  tree and hard-fails with `ERESOLVE`), fixed the same day by an `overrides`
+  block pinning the adapter's `mongodb` to `$mongodb`. Remove the override once
+  Auth.js ships an adapter with a `^7` peer range.
+  Two properties of this worth keeping in mind:
+  - **The tests do not cover it.** `mongodb-memory-server-core` depends on
+    mongodb `^6.9.0` directly rather than peering, so it keeps a nested
+    `6.21.0` and every integration test runs on **driver 6**. Production runs
+    driver 7. The adapter is on the path of every authenticated request
+    (`session: { strategy: 'database' }`, `src/auth.ts:16`), so the only real
+    check is a live sign-in after deploy.
+  - **Never install with `--legacy-peer-deps` here.** It silently omits optional
+    peers: it dropped `@testing-library/dom` once, breaking the `SearchBar`
+    suite. That package is now an explicit `devDependency` so it cannot vanish
+    again, but the flag is no longer needed at all.
+- **Nothing verifies a clean dependency resolve before push.** `.githooks/pre-push`
+  runs lint, tests, and build against the existing `node_modules`, none of which
+  performs a full peer resolve, which is why the `ERESOLVE` above reached
+  production twice. Consider adding an `npm ci` (or a `--dry-run` install against
+  an empty tree) to the hook, or checking the deployment state after each push.
 
 ## Not planned
 
