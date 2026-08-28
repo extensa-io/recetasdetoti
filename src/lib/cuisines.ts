@@ -10,6 +10,7 @@ export const CUISINES = [
   'German',
   'Greek',
   'Indian',
+  'International',
   'Irish',
   'Italian',
   'Japanese',

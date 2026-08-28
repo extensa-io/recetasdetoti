@@ -357,7 +357,7 @@ Respond with ONLY a JSON object:
 
 Guidelines:
 - difficulty: base on complexity and number of steps
-- cuisine: be specific (e.g., "Spanish", "Brazilian", not "Latin American")
+- cuisine: be specific (e.g., "Spanish", "Brazilian", not "Latin American"); use "International" when the recipe has no identifiable regional origin
 - Use null for any field you genuinely cannot determine
 - NEVER use "Unknown" or "unknown" as a value
 

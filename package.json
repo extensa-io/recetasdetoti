@@ -20,6 +20,7 @@
     "reembed-recipes": "tsx --env-file=.env scripts/reembed-recipes.ts",
     "prepare": "git config core.hooksPath .githooks && chmod +x .githooks/pre-push",
     "eval-search": "tsx --env-file=.env scripts/eval-search.ts",
+    "backfill-international-cuisine": "tsx --env-file=.env scripts/backfill-international-cuisine.ts",
     "repair-languages": "tsx --env-file=.env scripts/repair-recipe-languages.ts",
     "search-stats": "tsx --env-file=.env scripts/search-stats.ts"
   },
