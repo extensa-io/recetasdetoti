@@ -35,6 +35,21 @@ export async function GET(request: NextRequest) {
 
 const SMALL_WORDS = new Set(['a','an','the','and','but','or','for','nor','on','at','to','by','in','of','up','as','is','it','its']);
 
+/**
+ * Pasted recipes are often already markdown, so the first line arrives as
+ * "# Title" (or "**Title**"). The title is stored in its own field, never with
+ * markup, so strip the heading syntax before title-casing it.
+ */
+function stripHeadingMarkers(line: string): string {
+  return line
+    .trim()
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/^\*\*(.*)\*\*$/, '$1')
+    .replace(/^\*(.*)\*$/, '$1')
+    .replace(/^_(.*)_$/, '$1')
+    .trim();
+}
+
 function toTitleCase(str: string): string {
   return str
     .toLowerCase()
@@ -141,7 +156,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const rawFirstLine = recipeText.split('\n')[0].trim();
+    const rawFirstLine = stripHeadingMarkers(recipeText.split('\n')[0]);
     const firstLine = toTitleCase(rawFirstLine);
     if (!firstLine) {
       return NextResponse.json(
