@@ -55,5 +55,10 @@
     "std-env": "^3.10.0",
     "tsx": "^4.19.2",
     "vitest": "^4.0.15"
+  },
+  "overrides": {
+    "@auth/mongodb-adapter": {
+      "mongodb": "$mongodb"
+    }
   }
 }
