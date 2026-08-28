@@ -164,6 +164,25 @@ reference implementation; these are the gaps against it.
 
 ---
 
+## 8. Dependency debt
+
+- **Upgrade to Next.js 16.** Pinned at 15.5.24 as of 2026-08-28, which is patched
+  against every advisory `npm audit` reported but is a release line behind. The
+  upgrade is a major: async request APIs, changed caching defaults, config and
+  middleware/proxy renames, and `next lint` is removed in favour of the ESLint
+  CLI (`npx @next/codemod@canary next-lint-to-eslint-cli .`), which the current
+  `npm run lint` already warns about. Run the official codemods and regression
+  test the search and cooking flows. This also clears the last open advisory: a
+  vulnerable `postcss` nested inside `next` itself, unreachable from the root
+  `postcss` pin and only fixable by moving to 16.
+- **`@auth/mongodb-adapter` declares `mongodb: "^6"`.** The driver was moved to
+  `^7.6.0` on 2026-08-28; typecheck and the full suite pass, but the peer range is
+  unmet, so every explicit `npm install <pkg>` needs `--legacy-peer-deps` or it
+  hard-fails on the conflict. Drop the flag once Auth.js ships an adapter with a
+  `^7` peer range. Note that installing with that flag silently omits optional
+  peers: it dropped `@testing-library/dom` once, which is now pinned explicitly
+  in `devDependencies` to stop it happening again.
+
 ## Not planned
 
 Recorded so these do not get re-proposed. Rationale in `CONTEXT.md` section 1.
