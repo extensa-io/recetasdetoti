@@ -428,13 +428,28 @@ adjudication and writes nothing.
 
 ### Stack
 
-Next.js 15.5.9 (App Router), React 19.2.3, TypeScript 5.7 (`strict: true`,
-`noEmit`), MongoDB driver 6.12 (`serverExternalPackages: ['mongodb']`), NextAuth
-5.0.0-beta.30 with `@auth/mongodb-adapter` 3.8, `@anthropic-ai/sdk` 0.29,
-`voyageai` 0.4, Tailwind 3.4.17 + PostCSS/autoprefixer, CSS Modules. Node 20
-(`.nvmrc`, Dockerfile). Vitest 4 + happy-dom + Testing Library + MSW +
-mongodb-memory-server. ESLint `next/core-web-vitals`, and
-`eslint.ignoreDuringBuilds: true`.
+Next.js 16.3.3 (App Router, Turbopack), React 19.2.8, TypeScript 5.7
+(`strict: true`, `noEmit`), MongoDB driver 7.6 (`serverExternalPackages:
+['mongodb']`), NextAuth 5.0.0-beta.32 with `@auth/mongodb-adapter` 3.11,
+`@anthropic-ai/sdk` 0.29, `voyageai` 0.4, Tailwind 3.4.17 + PostCSS/autoprefixer,
+CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest 4 +
+happy-dom + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat
+config (`eslint.config.mjs`) extending `eslint-config-next/core-web-vitals`.
+
+Three dependency facts that are load-bearing and non-obvious:
+
+- **`@auth/mongodb-adapter` declares `mongodb: "^6"`**, forced to the root driver
+  by an `overrides` block in `package.json`. Without it, Vercel's `npm install`
+  fails with `ERESOLVE` on a clean tree. Local checks do not catch this; typecheck,
+  the suite, and the pre-push build all reuse an existing `node_modules`.
+- **`next build` no longer lints.** Next 16 removed `next lint` and the `eslint`
+  config key, so `.githooks/pre-push` is the only lint enforcement.
+  `react-hooks/set-state-in-effect` is deliberately downgraded to a warning; see
+  the comment in `eslint.config.mjs` for why.
+- **ESLint is pinned to 9.** `eslint-config-next` 16.3.3 bundles
+  `eslint-plugin-import` and `eslint-plugin-jsx-a11y`, which cap at `eslint ^9`,
+  so ESLint 10 installs with unmet peers. npm separately reports 9.x as EOL, so
+  this is a squeeze with no clean option until the Next config ships 10 support.
 
 Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
 `voyage-4-large` / 1024 dims (`EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` in

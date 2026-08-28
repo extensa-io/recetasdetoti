@@ -2,9 +2,16 @@
 
 # Git pre-push hook — run lint, then tests, then build before pushing to remote
 #
-# Lint runs here rather than in the build: `next.config.mjs` keeps
-# `eslint.ignoreDuringBuilds: true` so a stray warning can never block a Vercel
-# deploy, but errors still have to be fixed before code leaves the machine.
+# Lint runs here because nothing else runs it. Next 16 removed `next lint` and the
+# `eslint` key in next.config.mjs, so `next build` no longer lints at all: this
+# hook is the only enforcement. That preserves the original intent (a stray
+# warning must never block a Vercel deploy) while still requiring errors to be
+# fixed before code leaves the machine.
+#
+# The build step below also catches what local checks otherwise miss, but note it
+# does NOT re-resolve dependencies: a peer conflict only surfaces on a clean tree,
+# which is how an ERESOLVE failure reached production twice on 2026-08-28. Check
+# the deployment state after pushing, not just the exit code here.
 
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
 

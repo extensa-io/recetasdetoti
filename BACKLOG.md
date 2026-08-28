@@ -84,9 +84,11 @@ deliberately (see `CONTEXT.md` section 9), so each one is a decision, not a bug.
   `originalContent` or produces English `content`. Routing it through
   `translateRecipeToEnglish()` would let it repair a recipe on its own instead of
   requiring `scripts/repair-recipe-languages.ts`.
-- **`eslint.ignoreDuringBuilds: true`.** Intentional, so a stray warning cannot
-  block a deploy; the pre-push hook runs lint instead. Revisit only if lint starts
-  being ignored in practice.
+- **Lint has no CI enforcement.** Next 16 removed the `eslint.ignoreDuringBuilds`
+  key along with `next lint`, so `next build` does not lint at all and
+  `.githooks/pre-push` is the only gate. A hook is bypassable with `--no-verify`
+  and does not run on the Vercel side; there is no `.github/workflows` in this
+  repo to catch that.
 
 ---
 
@@ -166,15 +168,24 @@ reference implementation; these are the gaps against it.
 
 ## 8. Dependency debt
 
-- **Upgrade to Next.js 16.** Pinned at 15.5.24 as of 2026-08-28, which is patched
-  against every advisory `npm audit` reported but is a release line behind. The
-  upgrade is a major: async request APIs, changed caching defaults, config and
-  middleware/proxy renames, and `next lint` is removed in favour of the ESLint
-  CLI (`npx @next/codemod@canary next-lint-to-eslint-cli .`), which the current
-  `npm run lint` already warns about. Run the official codemods and regression
-  test the search and cooking flows. This also clears the last open advisory: a
-  vulnerable `postcss` nested inside `next` itself, unreachable from the root
-  `postcss` pin and only fixable by moving to 16.
+- **Refactor six effects that call `setState` synchronously.**
+  `react-hooks/set-state-in-effect` is new in the `eslint-config-next` 16 config
+  and errors by default; it is downgraded to a warning in `eslint.config.mjs`
+  (with the reasoning inline) so the Next 16 upgrade did not have to carry a
+  behavioural refactor. Affected: `SearchBar.tsx:75`, `RecipeList.tsx:97`,
+  `RecipeContent.tsx:28`, `CookingHistory.tsx:43`,
+  `CookingSessionProvider.tsx:75`, `AdminUsersView.tsx:41`. Five have no test
+  coverage (see section 7), which is the main reason to add tests first.
+  `SearchBar`'s effect is deliberate and regression-tested: it gates suggestions
+  on typing rather than on the seeded URL value. Read those tests before
+  touching it. Restore the rule to `error` once done.
+- **`CookingHistory.tsx:44` has a missing `fetchHistory` dependency.** Also newly
+  surfaced by the Next 16 config, also left as a warning.
+- **ESLint is stuck between two unsupported options.** Pinned to 9.39.5 because
+  `eslint-config-next@16.3.3` bundles `eslint-plugin-import` and
+  `eslint-plugin-jsx-a11y` capped at `eslint ^9`, while npm reports 9.x as EOL.
+  Move to 10 once those plugins declare support; installing 10 now produces unmet
+  peer warnings.
 - **`@auth/mongodb-adapter` declares `mongodb: "^6"`, forced to `^7` by an
   override.** The driver moved to `^7.6.0` on 2026-08-28. The unmet peer broke
   production deploys outright (Vercel's `npm install` resolves against a clean
@@ -197,6 +208,8 @@ reference implementation; these are the gaps against it.
   performs a full peer resolve, which is why the `ERESOLVE` above reached
   production twice. Consider adding an `npm ci` (or a `--dry-run` install against
   an empty tree) to the hook, or checking the deployment state after each push.
+
+---
 
 ## Not planned
 

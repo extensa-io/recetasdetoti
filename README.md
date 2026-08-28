@@ -16,7 +16,7 @@ AI-powered recipe management application, featuring full-text search, semantic s
 
 ## Tech Stack
 
-- **Framework**: [Next.js 15](https://nextjs.org/) with App Router
+- **Framework**: [Next.js 16](https://nextjs.org/) with App Router (Turbopack)
 - **Language**: TypeScript
 - **Database**: MongoDB Atlas (with vector search)
 - **AI/ML**:
