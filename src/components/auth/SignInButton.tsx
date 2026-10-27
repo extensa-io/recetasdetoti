@@ -3,12 +3,40 @@
 import { signIn, signOut, useSession } from 'next-auth/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 
-export function SignInButton() {
-  const { data: session, status } = useSession();
+interface SignInButtonProps {
+  /** Authentication state used to render the server page containing this button. */
+  expectedAuthenticated: boolean;
+}
+
+export function SignInButton({ expectedAuthenticated }: SignInButtonProps) {
+  const { data: session, status, update } = useSession();
+  const router = useRouter();
+  const refreshingForMismatch = useRef(false);
   const [imageError, setImageError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (status === 'loading') return;
+
+    const clientIsAuthenticated = Boolean(session);
+    if (clientIsAuthenticated === expectedAuthenticated) {
+      refreshingForMismatch.current = false;
+      return;
+    }
+    if (refreshingForMismatch.current) return;
+
+    refreshingForMismatch.current = true;
+    void update()
+      .then((freshSession) => {
+        // OAuth can update the client session while the current server-rendered
+        // route is still the signed-out landing page. Re-fetch it with the cookie.
+        if (Boolean(freshSession) !== expectedAuthenticated) router.refresh();
+      })
+      .catch(() => router.refresh());
+  }, [expectedAuthenticated, router, session, status, update]);
 
   useEffect(() => {
     if (!menuOpen) return;

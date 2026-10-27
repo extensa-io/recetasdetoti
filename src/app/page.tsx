@@ -40,7 +40,7 @@ export default async function Home({ searchParams }: HomeProps) {
             </p>
             <p className={styles.heroTagline}>Lo mío es el fútbol y la buena mesa.</p>
             <div className={styles.heroAction}>
-              <SignInButton />
+              <SignInButton expectedAuthenticated={false} />
             </div>
             <p className={styles.heroNote}>Invite only. New accounts need approval.</p>
           </div>
@@ -114,7 +114,7 @@ export default async function Home({ searchParams }: HomeProps) {
       <nav className={styles.nav}>
         <div className={styles.navContainer}>
           <h2 className={styles.navTitle}>Las Recetas de Toti</h2>
-          <SignInButton />
+          <SignInButton expectedAuthenticated />
         </div>
       </nav>
 

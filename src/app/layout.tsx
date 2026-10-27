@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Playfair_Display, Crimson_Pro } from 'next/font/google';
+import { auth } from '@/auth';
 import { AuthProvider } from '@/components/auth/AuthProvider';
 import { CookingSessionProvider } from '@/components/recipes/CookingSessionProvider';
 import { CookingSessionBar } from '@/components/recipes/CookingSessionBar';
@@ -49,15 +50,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const session = await auth();
+
   return (
     <html lang="es" className={`${playfair.variable} ${crimson.variable}`}>
       <body>
-        <AuthProvider>
+        <AuthProvider session={session}>
           <CookingSessionProvider>
             {children}
             <CookingSessionBar />

@@ -26,7 +26,7 @@ export default async function NewRecipePage() {
       <nav className={styles.nav}>
         <div className={styles.navContainer}>
           <h2 className={styles.navTitle}>Las Recetas de Toti</h2>
-          <SignInButton />
+          <SignInButton expectedAuthenticated />
         </div>
       </nav>
 

@@ -24,7 +24,7 @@ export default async function AdminUsersPage() {
       <nav className={styles.nav}>
         <div className={styles.navContainer}>
           <h2 className={styles.navTitle}>Las Recetas de Toti</h2>
-          <SignInButton />
+          <SignInButton expectedAuthenticated />
         </div>
       </nav>
 
