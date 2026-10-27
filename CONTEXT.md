@@ -76,7 +76,7 @@ anything beyond `npm run search-stats`.
 
 ### Shape
 
-A single Next.js 16.3.3 App Router monolith deployed as Vercel serverless
+A single Next.js 16.4.3 App Router monolith deployed as Vercel serverless
 functions in `iad1`, talking to one MongoDB Atlas database and optional external
 APIs (Anthropic, Voyage via SDK, Atlas reranking, Brevo email). Internally it is
 loosely layered:
@@ -424,7 +424,9 @@ adjudication and writes nothing.
 
 ### Stack
 
-Versions below combine declared ranges from `package.json` with the lockfile-resolved versions in this checkout; check `package-lock.json`/`npm ls` after dependency changes. Next.js 16.3.3 (App Router, Turbopack), React 19.2.8, TypeScript `^5.7.2` (resolved 5.9.3; `strict: true`, `noEmit`), MongoDB driver `^7.6.0`, NextAuth `^5.0.0-beta.30` (resolved beta.32) with `@auth/mongodb-adapter` `^3.8.0` (resolved 3.11.3), `@anthropic-ai/sdk` `^0.29.0`, `voyageai` `^0.4.0`, Tailwind `^3.4.17` + PostCSS/autoprefixer, CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest `^4.0.15` (resolved 4.1.10) + happy-dom + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat config (`eslint.config.mjs`) extending `eslint-config-next/core-web-vitals`.
+Versions below combine declared ranges from `package.json` with the lockfile-resolved versions in this checkout; check `package-lock.json`/`npm ls` after dependency changes. Next.js 16.4.3 (App Router, Turbopack), React 19.2.8, TypeScript `^5.7.2` (resolved 5.9.3; `strict: true`, `noEmit`), MongoDB driver `^7.6.0`, NextAuth `^5.0.0-beta.30` (resolved beta.32) with `@auth/mongodb-adapter` `^3.8.0` (resolved 3.11.3), `@anthropic-ai/sdk` `^0.29.0`, `voyageai` `^0.4.0`, Tailwind `^3.4.17` + PostCSS/autoprefixer, CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest `^4.1.12` + happy-dom `^21.0.4` + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat config (`eslint.config.mjs`) extending `eslint-config-next` 16.4.3/core-web-vitals.
+
+Dependency security: run `npm audit` after dependency updates, keep the lockfile patched, and require a clean audit before release. The current dependency tree audits clean.
 
 Three dependency facts that are load-bearing and non-obvious:
 
