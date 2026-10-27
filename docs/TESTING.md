@@ -1,23 +1,21 @@
 # Testing Guide
 
-Vitest, `happy-dom`, Testing Library. 28 test files, 466 tests, all passing and
-all enabled: there is no `.skip` convention and no deferred suite.
+Tests use Vitest, `happy-dom`, and Testing Library. Run `npm test -- --run` for the current test-file and test counts; those counts are intentionally not duplicated here because they change as the suite evolves. Keep tests enabled unless there is a documented reason to skip or defer one.
 
 ## Running
 
 ```bash
 npm test               # single run
 npm run test:watch     # watch mode
-npm run test:ui        # Vitest UI
+npx vitest --ui        # Vitest UI
 npm run test:coverage   # coverage + thresholds
 ```
 
-`.githooks/pre-push` runs `npm run lint`, then the suite, then `npm run build`,
-and aborts the push if any of them fails. `npm install` wires the hook up via the `prepare` script.
+From the repository root, `.githooks/pre-push` runs `npm run lint`, then the suite, then `npm run build`, and aborts the push if any of them fails. `npm install` wires the hook up via the `prepare` script. The configured pre-push hook is a local safeguard, not a hosted CI check; hooks can be bypassed.
 
 ## Layout
 
-**All test files live in `/tests`, mirroring `src/`. Never inside `src/`.**
+**All test files live in `/tests`, mirroring `/src`. Never inside `src/`.**
 
 ```
 tests/
@@ -119,8 +117,9 @@ navigation.
 
 ## What to test for a change
 
-- **New route handler**: the guard denial (401/403), each validation branch, the
-  rate-limit 429, the success envelope, and the error status.
+- **New route handler**: unauthenticated/unauthorized guard cases (401/403 as
+  applicable), each validation branch, the rate-limit 429, the success envelope,
+  and the error status.
 - **New lib function**: happy path plus the edge cases the implementation
   actually handles. `search-params`, `search-text`, `embedding-text`, and
   `bilingual` all have exhaustive cases worth copying.

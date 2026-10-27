@@ -1,253 +1,68 @@
-# MongoDB Atlas Search & Vector Search
+# Atlas Search and Vector Search
 
-This document explains how to set up and use Atlas Search (full-text search) and Vector Search (semantic search) features for the recipe collection.
+The recipe search path uses MongoDB Atlas Search for lexical candidates, Atlas Vector Search for semantic candidates, `$rankFusion` to combine them, and (when enabled and available) the Atlas `$rerank` stage to order the fused candidates. This is the implementation in `src/server/models/recipe.model.ts`; the source code and `scripts/create-atlas-indexes.ts` are authoritative if this document drifts.
 
-## Prerequisites
+## Requirements
 
-⚠️ **Important**: Atlas Search and Vector Search are MongoDB Atlas-exclusive features. They will **NOT work** with local MongoDB instances.
+- MongoDB Atlas with Atlas Search and Vector Search available for the cluster.
+- The `recipes` collection in the configured `MONGODB_DATABASE` database.
+- Recipe embeddings generated with the configured model (`voyage-4-large`, 1024 dimensions at the time of writing). The model and dimension constants live in `src/server/services/embedding.service.ts`.
+- `recipe_search_index` and `recipe_vector_index` built and ready before production search is evaluated.
+- `VOYAGE_API_KEY` for query embeddings and embedding maintenance.
 
-- MongoDB Atlas cluster (M0 free tier or higher)
-- Database connected to Atlas (not local MongoDB)
-- Recipes with embeddings generated (run `npm run reembed-recipes`)
+A standard local MongoDB instance does not provide Atlas Search or Vector Search. The project’s `npm run docker` uses Atlas Local, which is useful for development but does not provide production parity for `$rerank`. The application falls back to unreranked fusion when reranking is unavailable; do not treat Atlas Local relevance as production relevance.
 
-## Setup Instructions
+## Create the indexes
 
-### 1. Create Atlas Indexes
-
-Run the script to create both search indexes:
+From the repository root, with `.env` configured to point to the intended database, run:
 
 ```bash
-tsx --env-file=.env scripts/create-atlas-indexes.ts
+npx tsx --env-file=.env scripts/create-atlas-indexes.ts
 ```
 
-This will create:
-- **recipe_search_index**: Full-text search index
-- **recipe_vector_index**: Vector search index for embeddings
+This repository does not define an `npm run create-atlas-indexes` script. The script creates or updates `recipe_search_index` and creates `recipe_vector_index`. It does not re-embed recipes and treats an already-existing vector index as present without checking or repairing its dimension. Verify its definition if embedding dimensions have changed.
 
-### 2. Verify Index Creation
+Check the index state in MongoDB Atlas under the cluster’s Search indexes. Wait until both indexes are ready before testing search. Atlas index builds are asynchronous; a successful script exit alone does not mean the indexes are ready.
 
-1. Go to [MongoDB Atlas](https://cloud.mongodb.com/)
-2. Navigate to your cluster
-3. Click **"Database"** → **"Search"**
-4. You should see both indexes listed with status "Active"
+### `recipe_search_index`
 
-⏱️ **Note**: It may take 1-5 minutes for indexes to build, especially for large collections.
+The current definition is maintained by `scripts/create-atlas-indexes.ts`. It uses static mappings (not dynamic mappings):
 
-## Index Specifications
+- `title`: both `string` with `lucene.standard` and `autocomplete` with `edgeGram`, `minGrams: 2`, `maxGrams: 15`, and `foldDiacritics: true`.
+- `content` and `searchText`: `string` with `lucene.standard`.
+- `cuisine`, `difficulty`, and `category`: `string` with `lucene.keyword`.
 
-### Full-Text Search Index (recipe_search_index)
+There is no `tags` field in the current search index mapping. Do not use older examples that map `tags`, `embedding.vector` as `knnVector`, or use another index name.
 
-```json
-{
-  "name": "recipe_search_index",
-  "mappings": {
-    "dynamic": false,
-    "fields": {
-      "title": {
-        "type": "string",
-        "analyzer": "lucene.standard"
-      },
-      "content": {
-        "type": "string",
-        "analyzer": "lucene.standard"
-      },
-      "searchText": {
-        "type": "string",
-        "analyzer": "lucene.standard"
-      },
-      "tags": {
-        "type": "string",
-        "analyzer": "lucene.keyword"
-      },
-      "cuisine": {
-        "type": "string",
-        "analyzer": "lucene.keyword"
-      },
-      "difficulty": {
-        "type": "string",
-        "analyzer": "lucene.keyword"
-      },
-      "category": {
-        "type": "string",
-        "analyzer": "lucene.keyword"
-      }
-    }
-  }
-}
+### `recipe_vector_index`
+
+A Vector Search index named `recipe_vector_index` maps `embedding.vector` as a cosine vector. Its `numDimensions` must match `EMBEDDING_DIMENSIONS` in `src/server/services/embedding.service.ts` (currently 1024), and stored vectors must be generated by the corresponding `EMBEDDING_MODEL` (currently `voyage-4-large`). The script reads those constants rather than hardcoding the dimensions.
+
+## How the application searches
+
+1. Suggestions query the `title` autocomplete mapping only; they do not call Voyage or the hybrid pipeline.
+2. A submitted query is embedded as a Voyage query vector.
+3. `$rankFusion` combines Atlas lexical and vector candidate pipelines, with weights currently set to `0.5` each. Lexical matching covers `title`, `content`, and `searchText`; cuisine and difficulty filters are applied where requested.
+4. The app attempts Atlas `$rerank` on the fused pool. It requires Atlas support and the relevant project capability. If that stage is unavailable, the code falls back to the fused ordering and does not compare those scores to the rerank confidence threshold.
+5. When reranking succeeds, `STRONG_MATCH_THRESHOLD` determines which results are presented as confident versus possibly related.
+
+Read `src/server/models/recipe.model.ts` and `src/server/services/search.service.ts` for the exact current pipeline, fallback, caching, and result behavior. Run `npm run eval-search` against the production-like Atlas setup before and after relevance-sensitive changes; see `scripts/eval-search.ts` and `CONTEXT.md` §7.1.
+
+## Changing embeddings or vector dimensions
+
+Changing the embedding card, model, or dimension requires re-embedding recipes and rebuilding the vector index. Follow the safeguards and ordering notes in `scripts/reembed-recipes.ts` and `CONTEXT.md` §8. In brief:
+
+```bash
+npx tsx --env-file=.env scripts/reembed-recipes.ts --dry-run
+npx tsx --env-file=.env scripts/reembed-recipes.ts
 ```
 
-### Vector Search Index (recipe_vector_index)
-
-```json
-{
-  "name": "recipe_vector_index",
-  "type": "vectorSearch",
-  "fields": [
-    {
-      "type": "vector",
-      "path": "embedding.vector",
-      "numDimensions": 1024,
-      "similarity": "cosine"
-    }
-  ]
-}
-```
-
-## Usage Examples
-
-### Full-Text Search
-
-```typescript
-import { searchRecipesFullText } from '@/server/models/recipe.model';
-
-// Basic search
-const results = await searchRecipesFullText('chicken pasta');
-
-// With filters
-const filtered = await searchRecipesFullText('chicken', {
-  cuisine: 'italian',
-  difficulty: 'easy',
-  tags: ['main course', 'pasta'],
-  limit: 20,
-  skip: 0,
-});
-```
-
-### Vector Search (Semantic Search)
-
-```typescript
-import { searchRecipesVector } from '@/server/models/recipe.model';
-import { EmbeddingService } from '@/server/services/embedding.service';
-
-// Generate query embedding. Queries use generateQueryEmbedding (inputType:
-// 'query'); generateRecipeEmbedding is for indexing recipes and takes the
-// recipe's structured fields, not a string.
-const embeddingService = new EmbeddingService();
-const result = await embeddingService.generateQueryEmbedding(
-  'I want something spicy and vegetarian'
-);
-
-// Search by semantic similarity
-const similar = await searchRecipesVector(result.embedding, {
-  limit: 10,
-  cuisine: 'mexican',
-});
-```
-
-## Features
-
-### Atlas Search Features
-
-- **Fuzzy matching**: Handles typos (max 1 edit distance)
-- **Multi-field search**: Searches across title, content, and searchText
-- **Filters**: Cuisine, difficulty, tags
-- **Relevance scoring**: Results sorted by relevance
-- **Pagination**: Skip and limit support
-
-### Vector Search Features
-
-- **Semantic search**: Finds recipes by meaning, not just keywords
-- **Cosine similarity**: Uses cosine distance for similarity
-- **Pre-filtering**: Filter by cuisine/difficulty before vector search
-- **Relevance scoring**: Results sorted by similarity score
-
-## Search Comparison
-
-| Feature | Text Search (Built-in) | Atlas Search | Vector Search |
-|---------|----------------------|--------------|---------------|
-| Exact matches | ✅ | ✅ | ❌ |
-| Fuzzy matching | ❌ | ✅ | ❌ |
-| Typo tolerance | ❌ | ✅ | ❌ |
-| Semantic understanding | ❌ | ❌ | ✅ |
-| "Similar recipes" | ❌ | ❌ | ✅ |
-| Works locally | ✅ | ❌ | ❌ |
-| Requires Atlas | ❌ | ✅ | ✅ |
-| Requires embeddings | ❌ | ❌ | ✅ |
+The non-dry-run operation writes new recipe vectors, then drops and recreates `recipe_vector_index`; search may be degraded until Atlas reports the new index ready. The script is idempotent and does not rebuild the vector index when embedding batches fail.
 
 ## Troubleshooting
 
-### Error: "CommandNotSupported" or "not supported"
-
-**Cause**: You're connected to a local MongoDB instance, not Atlas.
-
-**Solution**: Update your `MONGODB_URI` in `.env` to point to your MongoDB Atlas cluster.
-
-### Error: "Index not found"
-
-**Cause**: The search index hasn't been created or isn't ready yet.
-
-**Solution**:
-1. Run `tsx --env-file=.env scripts/create-atlas-indexes.ts`
-2. Wait 1-5 minutes for indexes to build
-3. Check index status in Atlas UI
-
-### No results from vector search
-
-**Cause**: Recipes don't have embeddings generated.
-
-**Solution**: Run `npm run reembed-recipes` to generate embeddings for all recipes.
-
-### Search returns low-quality results
-
-**For Atlas Search**:
-- Try adjusting the `fuzzy.maxEdits` parameter (0, 1, or 2)
-- Add more specific filters (cuisine, tags)
-
-**For Vector Search**:
-- Increase `numCandidates` (default: limit * 10)
-- Use more detailed query text for embedding generation
-- Ensure embeddings are using the same model (voyage-4-large, 1024 dimensions)
-
-## Performance Considerations
-
-### Atlas Search
-- **Fast**: Usually < 100ms for most queries
-- **Scales well**: Performance maintained with large collections
-- **Cost**: No additional cost on M0 tier
-
-### Vector Search
-- **Moderate**: Usually 100-300ms depending on collection size
-- **Memory intensive**: Requires more resources than text search
-- **Cost**: May require M10+ tier for large collections
-
-## API Endpoints
-
-To use these search features in your app, create API endpoints:
-
-```typescript
-// src/app/api/search/fulltext/route.ts
-import { searchRecipesFullText } from '@/server/models/recipe.model';
-
-export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const query = searchParams.get('q') || '';
-
-  const results = await searchRecipesFullText(query);
-  return NextResponse.json({ success: true, data: results });
-}
-```
-
-```typescript
-// src/app/api/search/semantic/route.ts
-import { searchRecipesVector } from '@/server/models/recipe.model';
-import { EmbeddingService } from '@/server/services/embedding.service';
-
-export async function GET(request: NextRequest) {
-  const searchParams = request.nextUrl.searchParams;
-  const query = searchParams.get('q') || '';
-
-  const embeddingService = new EmbeddingService();
-  const { embedding } = await embeddingService.generateQueryEmbedding(query);
-
-  const results = await searchRecipesVector(embedding);
-  return NextResponse.json({ success: true, data: results });
-}
-```
-
-## Next Steps
-
-1. ✅ Create Atlas indexes
-2. ✅ Generate embeddings for recipes
-3. 🔲 Implement search API endpoints
-4. 🔲 Add search UI in the frontend
-5. 🔲 Implement hybrid search (combine Atlas + Vector)
+- **Index not found / index not ready:** verify the exact names above and wait for Atlas to finish building; rerun `scripts/create-atlas-indexes.ts` for the search index definition if needed.
+- **Vector search yields no useful candidates:** confirm recipes have embeddings for the current model and their vector length matches the Atlas index dimension. Use the re-embedding procedure rather than patching search code around stale data.
+- **`$rankFusion` unsupported:** use a supported Atlas deployment for the hybrid path. Atlas Local or a standard local MongoDB setup may not reproduce production capabilities.
+- **`$rerank` unavailable:** the app logs the fallback and continues with unreranked fusion. Check Atlas version/project availability; evaluate ranking only on a deployment where reranking is active if comparing production metrics.
+- **Search reports missing Voyage configuration:** set `VOYAGE_API_KEY` in the environment running the application and redeploy/restart it.

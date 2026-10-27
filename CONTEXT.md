@@ -18,12 +18,12 @@ Companion document: `.specs/DESIGN.md` covers visual identity and UI implementat
 A Google-authenticated recipe cookbook for family and friends, built around three things
 the code invests most heavily in:
 
-1. **Getting recipes in without typing them.** Paste text, upload up to five
-   images or a PDF, or give a URL; Claude extracts, validates, translates,
+1. **Getting recipes in without typing them.** Admins can paste text, upload up
+   to five images or a PDF, or give a URL; Claude extracts, validates, translates,
    formats, and classifies the result (`POST /api/recipes`,
    `/api/recipes/extract-from-image`, `/api/recipes/extract-from-url`).
 2. **Finding a recipe you half-remember.** Hybrid lexical + vector retrieval
-   fused with `$rankFusion`, then judged by a Voyage cross-encoder `$rerank`, with
+   fused with `$rankFusion`, then judged by Atlas's `$rerank` stage when available, with
    a calibrated threshold that lets the app say "no confident answer" instead of
    returning noise (`searchRecipesHybrid`, `src/server/models/recipe.model.ts`).
 3. **Cooking from a foreign-language recipe.** Bilingual side-by-side rendering
@@ -60,8 +60,8 @@ capability remains restricted.
   importer sets both to 0) and indexed, but no route or component writes them.
   Kept deliberately as a possible future feature; the unused *user* preference
   fields were removed.
-- **No global rate limiting.** `src/lib/rate-limit.ts` is an in-memory
-  fixed-window limiter, per serverless instance, documented as best-effort.
+- **No globally coordinated rate limiting.** `src/lib/rate-limit.ts` is an
+  in-memory fixed-window limiter, per serverless instance, documented as best-effort.
 - **Not a general recipe API.** `GET /api/search` is explicitly retained for
   `curl` and eval-harness parity; the app itself searches through the server
   action.
@@ -76,9 +76,9 @@ anything beyond `npm run search-stats`.
 
 ### Shape
 
-A single Next.js 15.5.9 App Router monolith deployed as Vercel serverless
-functions in `iad1`, talking to one MongoDB Atlas database and three external
-APIs (Anthropic, Voyage via Atlas `$rerank` and via SDK, Brevo). Internally it is
+A single Next.js 16.3.3 App Router monolith deployed as Vercel serverless
+functions in `iad1`, talking to one MongoDB Atlas database and optional external
+APIs (Anthropic, Voyage via SDK, Atlas reranking, Brevo email). Internally it is
 loosely layered:
 
 ```
@@ -115,7 +115,7 @@ generation globally, because every page depends on the session.
 | `scripts/` | Standalone `tsx` admin/maintenance/eval scripts (section 7) |
 | `tests/` | Vitest suite, mirrors `src/`. Never put tests in `src/` |
 | `assets/md/` | Markdown source corpus for the (now retired) bulk importer |
-| `docs/` | `ATLAS_SEARCH.md`, `ANDROID_APP.md` |
+| `docs/` | Deployment, testing, Atlas Search, and Android TWA guides |
 | `public/` | PWA icons, `sw.js` |
 
 ### Entry points
@@ -138,10 +138,10 @@ generation globally, because every page depends on the session.
   judgement, and `STRONG_MATCH_THRESHOLD` turns it into a UI decision.
 - **A wide candidate pool.** `innerLimit = max(limit * 6, 60)`: a cross-encoder
   can only reorder what it is given, so over-fetching helps.
-- **Two search paths on purpose.** `$rerank` is Atlas-only Preview and does not
-  work on Atlas Local, so a failure in the rerank branch is caught and the
+- **Two search paths on purpose.** `$rerank` is not available in the Atlas Local
+  development stack, so a failure in the rerank branch is caught and the
   unreranked fusion result is returned with every hit marked `strong`. `reranked`
-  in the response says which path ran. A Preview regression degrades relevance
+  in the response says which path ran. Rerank unavailability degrades relevance
   instead of taking search down.
 - **Suggestions share nothing with search.** `suggestRecipes` is one `$search`
   autocomplete query: no embedding call, no fusion, no rerank, because it fires
@@ -328,7 +328,7 @@ Admin only, rate limited to 30/hour per user. Up to five Claude
 
 `SearchBar` posts to the `runSearchAction` server action:
 
-1. `approvedUser()`; unauthenticated → `/`; any authenticated Google account may continue.
+1. `approvedUser()`; unauthenticated users redirect to `/`; authenticated users continue.
 2. `parseSearchQuery` sanitizes and caps input.
 3. `submitSearch()`: rate limit `search:{userId}` 30/min → `runSearch()` → always `logSearch()` with the full ranking → decide.
 4. `runSearch()`: throws `not-configured` without `VOYAGE_API_KEY`; checks the 60 s result cache; embeds the query (5 min cache); calls `searchRecipesHybrid`.
@@ -424,28 +424,19 @@ adjudication and writes nothing.
 
 ### Stack
 
-Next.js 16.3.3 (App Router, Turbopack), React 19.2.8, TypeScript 5.7
-(`strict: true`, `noEmit`), MongoDB driver 7.6 (`serverExternalPackages:
-['mongodb']`), NextAuth 5.0.0-beta.32 with `@auth/mongodb-adapter` 3.11,
-`@anthropic-ai/sdk` 0.29, `voyageai` 0.4, Tailwind 3.4.17 + PostCSS/autoprefixer,
-CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest 4 +
-happy-dom + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat
-config (`eslint.config.mjs`) extending `eslint-config-next/core-web-vitals`.
+Versions below combine declared ranges from `package.json` with the lockfile-resolved versions in this checkout; check `package-lock.json`/`npm ls` after dependency changes. Next.js 16.3.3 (App Router, Turbopack), React 19.2.8, TypeScript `^5.7.2` (resolved 5.9.3; `strict: true`, `noEmit`), MongoDB driver `^7.6.0`, NextAuth `^5.0.0-beta.30` (resolved beta.32) with `@auth/mongodb-adapter` `^3.8.0` (resolved 3.11.3), `@anthropic-ai/sdk` `^0.29.0`, `voyageai` `^0.4.0`, Tailwind `^3.4.17` + PostCSS/autoprefixer, CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest `^4.0.15` (resolved 4.1.10) + happy-dom + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat config (`eslint.config.mjs`) extending `eslint-config-next/core-web-vitals`.
 
 Three dependency facts that are load-bearing and non-obvious:
 
-- **`@auth/mongodb-adapter` declares `mongodb: "^6"`**, forced to the root driver
-  by an `overrides` block in `package.json`. Without it, Vercel's `npm install`
-  fails with `ERESOLVE` on a clean tree. Local checks do not catch this; typecheck,
-  the suite, and the pre-push build all reuse an existing `node_modules`.
-- **`next build` no longer lints.** Next 16 removed `next lint` and the `eslint`
-  config key, so `.githooks/pre-push` is the only lint enforcement.
-  `react-hooks/set-state-in-effect` is deliberately downgraded to a warning; see
-  the comment in `eslint.config.mjs` for why.
-- **ESLint is pinned to 9.** `eslint-config-next` 16.3.3 bundles
-  `eslint-plugin-import` and `eslint-plugin-jsx-a11y`, which cap at `eslint ^9`,
-  so ESLint 10 installs with unmet peers. npm separately reports 9.x as EOL, so
-  this is a squeeze with no clean option until the Next config ships 10 support.
+- **The adapter's MongoDB peer is pinned to the root driver** through the
+  `overrides` block in `package.json`; preserve that override when updating
+  dependencies and validate a clean `npm ci` install.
+- **`next build` does not lint.** ESLint runs separately through `npm run lint`;
+  `.githooks/pre-push` runs lint, tests, and build locally. This hook is not a
+  hosted CI check and can be bypassed. `react-hooks/set-state-in-effect` is
+  deliberately downgraded to a warning; see `eslint.config.mjs` for why.
+- **ESLint is pinned to major 9** by the current Next ESLint config dependency
+  constraints. Recheck peer compatibility before upgrading ESLint or Next.
 
 Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
 `voyage-4-large` / 1024 dims (`EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` in
@@ -460,7 +451,7 @@ Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
   `ok()`/`fail()` helpers in `src/lib/api-guard.ts`.
 - **Guard first.** Every handler starts with `requireApproved()` or
   `requireAdmin()`, then rate limiting, then validation, then work.
-- **Next 15 async params.** `const { slug } = await context.params;`
+- **Next App Router async params.** `const { slug } = await context.params;`
   `searchParams` is awaited in pages.
 - **Slugs** are snake_case with `_`, generated by `generateSlug` (NFD accent
   strip), with collision suffixes `_2`, `_3`, …
@@ -493,7 +484,8 @@ Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
    `{success: true}` (deliberate: the client sends it with `keepalive` and never
    reads the body). Everything else now uses the envelope.
 2. **`ok()`/`fail()` are used by only some routes**; the rest hand-roll
-   `NextResponse.json` with the same shape.
+   `NextResponse.json` with the same shape. Some legacy routes also call
+   `request.json()` directly instead of `readJsonBody()`; new handlers must not.
 3. **`search/suggest` returns 200 rather than 429 when rate limited.** This is
    intentional, so the dropdown never renders an error mid-typing, but it does
    mean the limit is invisible to a caller.
@@ -505,7 +497,9 @@ Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
 ## 6. API / Endpoint Inventory
 
 All under `src/app/api/`. Everything except `/api/health` and the NextAuth
-handler requires an authenticated Google session. Auth column: **Any** =
+handler requires an authenticated Google session. The Google provider callback
+requires an email but does not enforce an email-domain allowlist. Auth column:
+**Any** =
 `requireApproved()` (historical helper name; authentication only), **Admin** =
 `requireAdmin()`. Rate limits are per user, in memory, per instance.
 
@@ -543,7 +537,7 @@ handler requires an authenticated Google session. Auth column: **Any** =
 
 Status codes in use: 400 validation (including AI refusals and upstream fetch
 failures), 401 unauthenticated, 403 not admin, 404 missing recipe
-or user or search log, 429 rate limited, 500 unexpected, 503 search unavailable
+or user or search log, 410 retired endpoint, 429 rate limited, 500 unexpected, 503 search unavailable
 (`not-configured`, `atlas-unsupported`, `index-missing`).
 
 **Internal vs external.** Everything is internal to the app's own UI. Two
@@ -562,22 +556,22 @@ gate, parse, `submitSearch()`, branch on the returned union, redirect.
 Added because each is structural, has no home in the sections above, and is
 load-bearing for correctness.
 
-### 7.1 CLI inventory (`scripts/`, all `tsx --env-file=.env`)
+### 7.1 CLI inventory (`scripts/`; standalone scripts use `tsx --env-file=.env`)
 
 | Command | Script | Purpose |
 |---|---|---|
-| `npm run setup-admin` | `setup-admin.ts` | Approve + admin the bootstrap account |
-| – | `list-users.ts` | Print users and authorization |
-| – | `manage-users.ts --approve/--revoke/--delete a@b.com,…` | Bulk authorization; deletes cascade to `accounts` and `sessions` so a removed user cannot be resurrected from an orphan |
-| – | `ensure-indexes.ts` | All classic indexes across 9 collections |
+| `npm run setup-admin` | `setup-admin.ts` | Grant admin to the hardcoded bootstrap account; legacy approval fields are also written |
+| – | `list-users.ts` | Legacy listing/filter by approval metadata; default view only shows records flagged unapproved, though approval no longer gates access |
+| – | `manage-users.ts --approve/--revoke/--delete a@b.com,…` | Legacy approval metadata plus account deletion; approval/revoke flags no longer affect access; delete cascades to `accounts` and `sessions` |
+| – | `ensure-indexes.ts` | Classic MongoDB indexes for app and NextAuth collections |
 | – | `create-atlas-indexes.ts` | Atlas Search + Vector indexes; **updates** `recipe_search_index` in place when it exists, because skipping meant a later-added mapping never took effect |
 | – | `backfill-search-text.ts` | Populate missing `searchText` |
 | `npm run reembed-recipes [-- --dry-run]` | `reembed-recipes.ts` | Re-embed all recipes, then rebuild the vector index |
-| `npm run repair-languages [-- --dry-run]` | `repair-recipe-languages.ts` | Restore the `content`/`originalContent` invariant. Backs up `recipes` to a timestamped collection and aborts on a count mismatch; idempotent; per-recipe error isolation; language decided by Claude, not the heuristic; **titles are never touched** |
-| `npm run eval-search [-- --baseline\|--verbose]` | `eval-search.ts` | 32 labelled queries; Recall@5/@10, MRR, NDCG@10, false-strong, missed-strong |
+| `npm run repair-languages [-- --dry-run]` | `repair-recipe-languages.ts` | Legacy repair of the `content`/`originalContent` invariant. Backs up `recipes` to a timestamped collection and aborts on a count mismatch; idempotent; per-recipe error isolation; language decided by Claude, not the heuristic; **titles are never touched** |
+| `npm run eval-search [-- --baseline\|--verbose]` | `eval-search.ts` | Labelled query set; Recall@5/@10, MRR, NDCG@10, false-strong, missed-strong |
 | `npm run search-stats [-- --days N]` | `search-stats.ts` | CTR, mean position, "no confident answer", "clicked a weak result", top queries |
 | `npm run clear-recipes` | `clear-recipes.ts` | Delete all recipes |
-| – | `migrate-cluster.ts` | Copy 8 collections from `MONGODB_URI` to `MONGODB_URI_2` in 500-doc batches |
+| – | `migrate-cluster.ts` | Copy 8 collections from `MONGODB_URI` to `MONGODB_URI_2` in 500-document batches |
 
 **Relevance rule:** never tune the embedding card, fusion weights, the reranker,
 or `STRONG_MATCH_THRESHOLD` by feel. Run `eval-search` before and after. Treat
@@ -591,10 +585,11 @@ signal; prefer real usage from `search-stats`.
   chat. `src/lib/anthropic.ts` throws at import without a key.
 - **Voyage**: `voyage-4-large`, 1024 dims, `inputType` `document` vs `query`;
   batch cap 128 texts; content truncated to 32 000 chars.
-- **Atlas `$rerank`**: Preview, MongoDB 8.3+, requires the `$rerank` Project
-  Setting; Atlas covers the Voyage cost so no key is needed here. Not available on
-  Atlas Local, so `npm run docker` and local dev run the unreranked fallback and
-  local relevance will not match production.
+- **Atlas `$rerank`**: Feature availability is managed by MongoDB and can vary
+  by deployment/version. The code catches rerank-stage errors and falls back to
+  unreranked fusion. Atlas Local does not provide production parity; evaluate on
+  the production-like Atlas environment. Atlas supplies the rerank model, so this
+  stage does not use the app's direct Voyage key.
 - **Brevo**: `POST https://api.brevo.com/v3/smtp/email`, sender from
   `BREVO_SENDER_EMAIL`/`BREVO_SENDER_NAME`, defaulting to the Brevo-verified
   `recetas@extensa.io`. Optional; absence disables sharing by email only.
@@ -602,16 +597,21 @@ signal; prefer real usage from `search-stats`.
 
 ### 7.3 Environment and deployment config
 
-Required: `MONGODB_URI`, `MONGODB_DATABASE`, `NEXT_PUBLIC_API_URL`,
-`ANTHROPIC_API_KEY`, `VOYAGE_API_KEY`, `NEXTAUTH_URL`, `NEXTAUTH_SECRET`,
-`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`. Optional: `BREVO_API_KEY`,
-`BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, `MONGODB_URI_2` (migration only).
+Required for the corresponding deployed features: `MONGODB_URI`,
+`MONGODB_DATABASE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+`NEXTAUTH_SECRET`, `ANTHROPIC_API_KEY` for AI routes, and `VOYAGE_API_KEY` for search and
+embedding work. `NEXTAUTH_URL` should be set to the canonical application URL;
+email sharing uses `NEXT_PUBLIC_API_URL` or falls back to `NEXTAUTH_URL`. Optional:
+`BREVO_API_KEY` (email sharing), `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME`, and
+`MONGODB_URI_2` (migration only). `NODE_ENV`, `API_PORT`, `API_HOST`,
+`RATE_LIMIT_TTL`, and `RATE_LIMIT_MAX` are not read as application settings.
 
 Deploy: Vercel, `iad1`, framework `nextjs`, no crons
 (`vercel.json`). Local: `docker-compose` runs `mongodb/mongodb-atlas-local`
 (27017), the dev server (3000), and mongo-express (8081). The Dockerfile has
-`deps`/`builder`/`development`/`production` targets; compose uses `development`.
-Mongo pool: `maxPoolSize: 10`, `minPoolSize: 0`, `maxIdleTimeMS: 30 000`,
+`deps`/`builder`/`development`/`production` targets; compose uses `development`
+and passes Google OAuth, `NEXTAUTH_SECRET`, and Anthropic variables but not
+`VOYAGE_API_KEY` or Brevo settings. Mongo pool: `maxPoolSize: 10`, `minPoolSize: 0`, `maxIdleTimeMS: 30 000`,
 `serverSelectionTimeoutMS: 10 000`, with the client promise cached on `global` in
 dev.
 
@@ -621,9 +621,11 @@ dev.
 `public/sw.js` (icons only, never navigations or API responses),
 `ServiceWorkerRegistrar` (production only), and
 `public/.well-known/assetlinks.json` for package `com.recetasdetoti.app`. The APK
-is a TWA wrapping the live site, built outside the repo with Bubblewrap; feature
-changes ship by deploying, with no re-release. Because it is real Chrome rather
-than a WebView, Google OAuth works and the file input opens the native camera.
+is a TWA wrapping the live site, built outside the repo with Bubblewrap; ordinary
+web content and feature changes ship by deploying. Changes to wrapper
+configuration, package identity, signing key, or installed wrapper assets require
+a rebuilt and redistributed APK. Because it is real Chrome rather than a WebView,
+Google OAuth works and the file input opens the native camera.
 
 ### 7.5 Search-submission state machine
 
@@ -718,11 +720,11 @@ extending both the union and the action's switch.
 
 **Data defects**
 
-None known. The `content` = English invariant was verified across all 115 recipes
-on 2026-08-24 and now holds: the 21 non-English recipes each have a distinct
-`originalContent` and full `bilingualData`. See section 4.10 for how it was
-established, and re-run the audit rather than trusting this line if the creation
-pipeline changes.
+The `content` = English invariant was last verified across 115 recipes on
+2026-08-24. The corpus has changed since that snapshot; do not treat it as a
+current audit. Re-run the language/data audit before relying on this invariant.
+At that time, the 21 non-English recipes had distinct `originalContent` and full
+`bilingualData`; see section 4.10 for how the repair was performed.
 
 **Dead code and dead schema**
 
@@ -734,10 +736,8 @@ pipeline changes.
 
 **Stale copy and docs**
 
-1. `.env.example` declares `API_PORT`, `API_HOST`, `RATE_LIMIT_TTL`, and
-   `RATE_LIMIT_MAX`, none of which any code reads. **Pending: Claude Code's
-   built-in guard on project `.env*` files blocks edits to it, so this needs a
-   manual edit.**
+1. `.env.example` was cleaned up to remove `API_PORT`, `API_HOST`,
+   `RATE_LIMIT_TTL`, and `RATE_LIMIT_MAX`, which application code does not read.
 
 **Correctness and robustness risks**
 
@@ -745,7 +745,8 @@ pipeline changes.
    documented limits are not global. `sweep()` only runs once the map holds 5 000
    entries.
 2. `isApproved` is legacy metadata only and no longer gates cookbook access;
-   admin status remains protected by `requireAdmin()`.
+   `list-users.ts` and `manage-users.ts` still expose approval-oriented operations
+   with no access-control effect, and should be retired or narrowed.
 3. `eslint.ignoreDuringBuilds: true` means lint errors never fail a build, by
    design so a warning cannot block a deploy; the pre-push hook now runs lint,
    tests, and build.

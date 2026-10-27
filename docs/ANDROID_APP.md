@@ -9,8 +9,9 @@ WebView. This matters for two reasons specific to this app:
 - **Native camera works.** The recipe-image file input (`accept="image/*"`) opens the
   Android camera/gallery picker directly — no native plugin required.
 
-The app always renders the live deployed site, so **there is nothing to re-release when
-you ship app changes** — deploy to Vercel and the app updates on next launch.
+The TWA opens the deployed web app, so ordinary web feature/content updates are
+served after deploying the site. Changes to the Android wrapper configuration, package
+identity, signing key, or installed wrapper assets require a rebuild/release.
 
 ## What's in the repo (PWA layer)
 
@@ -22,10 +23,11 @@ you ship app changes** — deploy to Vercel and the app updates on next launch.
 
 ## Prerequisites
 
-- **JDK 17** (already installed)
+- A supported JDK for the currently installed Bubblewrap/Android SDK toolchain (JDK 17 or newer as required by those tools)
 - **Bubblewrap CLI**: `npm i -g @bubblewrap/cli`
-  - On first `init`/`build`, Bubblewrap offers to download the Android SDK + a JDK
-    into `~/.bubblewrap`. Accept both. No Android Studio needed.
+  - On first `init`/`build`, Bubblewrap can offer to download the Android SDK and
+    toolchain. Follow its current prompts and verify the installed JDK/SDK versions
+    against the Bubblewrap release you use. Android Studio is not required by this guide.
 - To sideload over USB: `brew install android-platform-tools` (gives you `adb`).
   Otherwise you can just copy the `.apk` to the phone and tap it.
 
@@ -59,8 +61,9 @@ Output: `app-release-signed.apk` (for sideloading) and `app-release-bundle.aab`
 
 ### 3. Wire up Digital Asset Links (removes the URL bar)
 
-Without this, Chrome shows a URL bar at the top of the app. To get a clean full-screen
-app, the deployed site must vouch for the APK's signing key.
+Without a matching Digital Asset Links statement, Chrome falls back to browser UI
+instead of presenting the verified full-screen experience. The deployed site must
+vouch for the APK's signing key.
 
 Get the SHA-256 fingerprint of your signing key:
 
@@ -68,10 +71,12 @@ Get the SHA-256 fingerprint of your signing key:
 keytool -list -v -keystore ./android.keystore -alias android | grep SHA256
 ```
 
-Put that fingerprint into `public/.well-known/assetlinks.json` (replace the placeholder;
-the `package_name` is already set to `com.recetasdetoti.app`), then **redeploy to Vercel**
-so it's live at `https://www.recetasdetoti.com/.well-known/assetlinks.json`. Reinstall the
-APK; the URL bar is gone.
+Compare the fingerprint with the entry in `public/.well-known/assetlinks.json`.
+The checked-in fingerprint is a concrete key, not a placeholder: replace it with the
+SHA-256 fingerprint of the key that signs the APK you install. Keep the package name
+`com.recetasdetoti.app`. Then **redeploy to Vercel** and verify the JSON is reachable at
+`https://www.recetasdetoti.com/.well-known/assetlinks.json`. Reinstall or relaunch the
+APK and verify Chrome recognizes the Digital Asset Links relationship.
 
 > Bubblewrap also prints the exact `assetlinks.json` content during `build` — you can
 > copy it straight from there.
@@ -89,9 +94,10 @@ Or: copy the `.apk` to the phone (Drive, email, cable), open it, and allow
 
 ## Updating the app itself
 
-- **Content/feature changes**: just deploy to Vercel. The TWA loads the live site.
-- **Icon/name/package changes**: bump `bubblewrap`'s config, rebuild with the **same
-  keystore**, reinstall.
+- **Web content/feature changes**: deploy to Vercel; the TWA loads the live site.
+- **Icon/name/package, signing key, or wrapper-configuration changes**: update
+  Bubblewrap's config, rebuild, and distribute/install the resulting APK. Keep the
+  same package identity and signing key for upgrades to an existing installation.
 
 ## Production checklist for OAuth in the app
 

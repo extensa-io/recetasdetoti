@@ -161,7 +161,7 @@ one server component in that directory.
 | `ServiceWorkerRegistrar` | Registers `/sw.js` in production only; renders `null` | – | – | – |
 | `auth/AuthProvider` | Wraps NextAuth `SessionProvider` | `children` | – | – |
 | `auth/SignInButton` | Google sign-in, or avatar + account menu | – | **Tailwind only** | loading (disabled), signed-in (avatar or initial fallback + menu), signed-out |
-| `admin/AdminUsersView` | Approve/revoke users | – | CSS Module | filter tabs pending/approved/all; `adminBadge`/`approvedBadge`/`pendingBadge`; approve/revoke buttons; loading, empty, error |
+| `admin/AdminUsersView` | View registered Google accounts and admin flags | – | CSS Module | admin badge; loading, empty, error |
 | `recipes/AddRecipeButton` | Fixed FAB to `/recipes/new` (admin only, gated by caller) | – | CSS Module | hover `scale(1.05)`, active `scale(0.95)` |
 | `recipes/CookingSessionProvider` | Context: `{sessions, loading, isInSession, startCooking, stopCooking, clearAll, refresh}`; exports `useCookingSession`, `SessionRecipe` | `children` | – | – |
 | `recipes/CookingSessionBar` | Fixed bottom bar of active recipes, shopping-list link, clear-all modal | – | CSS Module | `chip` / `chip.active`; renders `null` when empty; confirm modal |
@@ -306,9 +306,8 @@ in the codebase, and is the pattern to follow. Five components
 (`CookingHistory`, `RecipeMenu`, `NewRecipeForm`, `EditRecipeForm`,
 `AdminUsersView`) each render an icon+text banner with a different color
 treatment. Two components fall back to `window.alert()`
-(`SearchSettings.savePreferences`, `ResetProgressButton.handleResetClick`) and one
-to `window.confirm()` (`AdminUsersView.setApproval`), while three other
-destructive flows use custom modals.
+(`SearchSettings.savePreferences`, `ResetProgressButton.handleResetClick`), while
+destructive flows elsewhere use custom modals.
 
 Server-side: `page.tsx` catches search errors and renders them rather than
 throwing, so navigation is never broken; `recipes/[slug]/page.tsx` renders an
@@ -469,10 +468,9 @@ links, chips, or menu items.
     anywhere, and `.vocab:focus` sets `outline: none` with only a background
     change.
 12. **No `prefers-reduced-motion` and no `prefers-color-scheme`.**
-13. **Inconsistent destructive-action UX**: native `confirm()` in
-    `AdminUsersView` against custom modals in `RecipeMenu`, `CookingHistory`, and
-    `CookingSessionBar`; `alert()` in two components against inline banners in
-    five, with five different banner treatments.
+13. **Inconsistent destructive-action UX**: custom modals in `RecipeMenu`,
+    `CookingHistory`, and `CookingSessionBar`; `alert()` in two components
+    against inline banners in five, with five different banner treatments.
 14. **`manifest.ts` `background_color: #FFF8DC` matches no CSS token**, so the PWA
     splash screen differs from `--cream #faf6ef`.
 15. `.bilingualContent` in `RecipePageClient.module.css` is an intentionally

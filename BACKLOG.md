@@ -19,7 +19,7 @@ Work that exists in the codebase with no way to use it. These are the cheapest
 wins, since the hard part is already done.
 
 ### AI cooking assistant has no UI
-`POST /api/ai/chat` is complete: approval-gated, rate limited at 20/min, and it
+`POST /api/ai/chat` is complete: authentication-gated, rate limited at 20/min, and it
 grounds Claude's answer in recipe context. **No component calls it.** Verified by
 searching all of `src/` for `ai/chat`.
 
@@ -63,16 +63,18 @@ deliberately (see `CONTEXT.md` section 9), so each one is a decision, not a bug.
 ## 4. Backend debt
 
 - **`.env.example` cleanup.** Declares `API_PORT`, `API_HOST`, `RATE_LIMIT_TTL`,
-  and `RATE_LIMIT_MAX`; no code reads any of them. Claude Code's built-in guard on
-  project `.env*` files blocks agent edits, so this one needs a human.
+  and `RATE_LIMIT_MAX`; no code reads any of them. Remove the stale entries and
+  update the template's deployment notes when next cleaning up environment docs.
 - **Rate limiting is per-instance.** `src/lib/rate-limit.ts` is an in-memory
   fixed-window counter, so on Vercel the documented limits are per serverless
   instance rather than global, and `sweep()` only runs once the map holds 5000
   entries. The same applies to both search caches in `search.service.ts`. Durable
   limits would need external state.
-- **`requireAdmin()` does not check `isApproved`.** Documented as safe because
-  admins are approved by construction, and `PATCH /api/admin/users/[id]` refuses
-  to revoke an admin. Still two invariants held apart rather than one.
+- **Legacy approval metadata remains in user records and admin tooling.** It no
+  longer gates cookbook access; the admin PATCH approval endpoint returns 410.
+  `list-users.ts` still defaults to showing only records flagged unapproved, and
+  `manage-users.ts --approve/--revoke` still mutate metadata with no access effect.
+  Remove or narrow these options to avoid misleading operators.
 - **`ok()`/`fail()` adoption.** Only some handlers use the helpers; the rest
   hand-roll `NextResponse.json` with the same shape. Worth finishing so the
   envelope has one implementation.

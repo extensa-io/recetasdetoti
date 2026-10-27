@@ -56,7 +56,7 @@ export function advanceSection(
  * Pull the ingredient bullet lines out of a recipe's markdown `content`.
  *
  * Recipes are formatted with English section headers (see the AI pipeline in
- * CLAUDE.md), so ingredients live as `- `/`* ` list items under a heading that
+ * CONTEXT.md §4.2), so ingredients live as `- `/`* ` list items under a heading that
  * matches /ingredient/i. Sub-group headings such as "### For the fish" keep the
  * section open via `advanceSection`.
  *

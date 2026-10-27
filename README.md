@@ -1,185 +1,83 @@
 # Las Recetas de Toti
 
-AI-powered recipe management application, featuring full-text search, semantic search, and intelligent cooking assistance.
+A Google-authenticated recipe cookbook for family and friends. Anyone with a Google account can browse, search, cook, and share recipes; recipe creation and other administrative actions are restricted to designated admins.
 
 ## Features
 
-- **AI-Powered Recipe Creation**: Extract recipes from images using Claude Vision API
-- **Smart Search**: Full-text and semantic search powered by MongoDB Atlas and Voyage AI
-- **Interactive Cooking**: Track ingredient and step completion while cooking
-- **Cooking History**: Keep track of when you've made each recipe
-- **Recipe Editing**: Edit recipes with live markdown preview
-- **User Authentication**: Secure Google OAuth authentication
-- **Admin Features**: Create and manage recipes (admin-only)
-- **Responsive Design**: Mobile-first design that works on all devices
-- **Installable App**: PWA installable from the browser and packaged as an Android app (TWA)
+- Import recipes from pasted text, images, PDFs, or URLs with Anthropic-assisted extraction and formatting
+- Hybrid full-text and vector search using VoyageAI embeddings and MongoDB Atlas Search, with Atlas reranking when available
+- Bilingual recipe views for supported languages
+- Interactive ingredient and step progress, cooking history, cooking sessions, and a consolidated ingredients list
+- Admin-only recipe creation, editing, and user directory
+- Installable PWA and Android Trusted Web Activity (TWA)
 
-## Tech Stack
+## Stack
 
-- **Framework**: [Next.js 16](https://nextjs.org/) with App Router (Turbopack)
-- **Language**: TypeScript
-- **Database**: MongoDB Atlas (with vector search)
-- **AI/ML**:
-  - [Anthropic Claude](https://www.anthropic.com/) (recipe extraction, formatting, translation)
-  - [Voyage AI](https://www.voyageai.com/) (embeddings for semantic search)
-- **Authentication**: NextAuth.js with Google OAuth
-- **Styling**: Tailwind CSS with custom color palette
-- **Deployment**: Vercel (serverless)
+- Next.js App Router, React, TypeScript
+- MongoDB Atlas with the MongoDB Node.js driver (no ORM)
+- NextAuth with Google OAuth and database-backed sessions
+- Anthropic Claude, VoyageAI, MongoDB Atlas Search/Vector Search
+- CSS Modules for the cookbook UI; Tailwind remains in legacy auth UI
+- Vercel deployment
 
-## Prerequisites
+## Requirements
 
-- Node.js 20 (see `.nvmrc`) and npm
-- MongoDB Atlas account (free tier available)
+- Node.js version specified in `.nvmrc` and npm
+- MongoDB (Atlas for production search; Atlas Local is available through Docker for development)
+- Google OAuth credentials
 - Anthropic API key
-- Voyage AI API key
-- Google OAuth credentials (for authentication)
+- VoyageAI API key for hybrid search
 
-## Getting Started
+## Local development
 
-### 1. Clone the repository
+1. Install dependencies and configure environment variables:
 
-```bash
-git clone <repository-url>
-cd recetasdetoti
-```
+   ```bash
+   npm install
+   cp .env.example .env
+   ```
 
-### 2. Install dependencies
+2. Set the credentials in `.env`. At minimum, configure `MONGODB_URI`, Google OAuth credentials, `NEXTAUTH_SECRET`, and `ANTHROPIC_API_KEY`. Set `VOYAGE_API_KEY` to enable search. See `.env.example` and `CONTEXT.md` §7.3 for details.
 
-```bash
-npm install
-```
+3. Start the app:
 
-### 3. Set up environment variables
+   ```bash
+   npm run dev
+   ```
 
-Copy `.env.example` to `.env` and fill in your credentials:
+   Open [http://localhost:3000](http://localhost:3000). For the Docker-based stack, configure the required Google and API credentials, then run `npm run docker`.
 
-```bash
-cp .env.example .env
-```
+4. Any Google account can sign in. To grant admin capabilities, first sign in using the email hardcoded in `scripts/setup-admin.ts`, then run `npm run setup-admin` against the same database. The script grants admin status to that configured account; it does not grant admin access to arbitrary users.
 
-Required environment variables:
-- `MONGODB_URI` - MongoDB connection string
-- `ANTHROPIC_API_KEY` - Anthropic API key
-- `VOYAGE_API_KEY` - Voyage AI API key
-- `GOOGLE_CLIENT_ID` - Google OAuth client ID
-- `GOOGLE_CLIENT_SECRET` - Google OAuth client secret
-- `NEXTAUTH_SECRET` - Generated secret for NextAuth
-
-See `.env.example` for detailed instructions.
-
-### 4. Run the development server
+## Useful commands
 
 ```bash
 npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) to view the application.
-
-### 5. Set up admin user
-
-After signing in with Google for the first time, run:
-
-```bash
+npm run docker
+npm run build
+npm run start
+npm run typecheck
+npm run lint
+npm test -- --run
+npm run test:watch
+npm run test:coverage
 npm run setup-admin
+npm run eval-search
+npx tsx --env-file=.env scripts/create-atlas-indexes.ts
 ```
 
-This will grant admin privileges to the email specified in `scripts/setup-admin.ts`.
+Search/embedding maintenance and evaluation scripts are documented in `CONTEXT.md` §7.1. Search evaluation requires the configured external services and the relevant Atlas indexes. Atlas index creation is run directly with `npx tsx --env-file=.env scripts/create-atlas-indexes.ts`; it is not an npm script.
 
-## Available Scripts
+## Deployment and operations
 
-- `npm run dev` - Start development server
-- `npm run build` - Build for production
-- `npm start` - Start production server
-- `npm run lint` - Run ESLint
-- `npm run typecheck` - Run TypeScript type checking
-- `npm run docker` - Start with Docker Compose
-- `npm run setup-admin` - Set up admin user
+- [Vercel deployment guide](docs/DEPLOYMENT.md)
+- [Atlas Search and Vector Search indexes](docs/ATLAS_SEARCH.md)
+- [Testing conventions](docs/TESTING.md)
+- [Android TWA build and signing](docs/ANDROID_APP.md)
 
-## Deployment
-
-See [DEPLOYMENT.md](./DEPLOYMENT.md) for detailed instructions on deploying to Vercel.
-
-### Quick Deploy to Vercel
-
-1. Push your code to GitHub
-2. Import your repository on [Vercel](https://vercel.com)
-3. Add environment variables in Vercel dashboard
-4. Deploy!
-
-## Android App
-
-The app is an installable PWA and can be packaged as an Android app using a
-**Trusted Web Activity (TWA)**, which wraps the live site (https://www.recetasdetoti.com)
-in a full-screen Chrome container. Google OAuth and the native camera both work, and
-deploying to Vercel updates the app automatically.
-
-See [docs/ANDROID_APP.md](./docs/ANDROID_APP.md) for the full build, signing, and
-sideload instructions.
-
-## Project Structure
-
-```
-recetasdetoti/
-├── src/
-│   ├── app/              # Next.js App Router pages and API routes
-│   │   ├── api/          # API endpoints
-│   │   ├── auth/         # Authentication pages
-│   │   └── recipes/      # Recipe pages
-│   ├── components/       # React components
-│   ├── lib/              # Utilities and configurations
-│   ├── server/           # Server-side code (models, services)
-│   └── types/            # TypeScript type definitions
-├── scripts/              # Utility scripts
-├── public/               # Static assets (PWA manifest icons, sw.js, assetlinks.json)
-├── docs/                 # Guides (ANDROID_APP.md, ATLAS_SEARCH.md)
-├── DEPLOYMENT.md         # Deployment guide
-└── CLAUDE.md             # AI assistant instructions
-```
-
-## Key Features Explained
-
-### Recipe Creation from Images
-
-Upload photos of cookbook pages, and Claude Vision will extract the recipe text automatically. The AI handles:
-- Text extraction (OCR) from printed or handwritten recipes
-- Multi-page recipe support
-- Language detection and translation
-- Recipe formatting and structuring
-
-### Semantic Search
-
-Find recipes by meaning, not just keywords:
-- "comfort food for cold weather" → finds soups, stews, casseroles
-- "quick weeknight dinner" → finds 30-minute recipes
-- "healthy breakfast" → finds nutritious morning recipes
-
-Powered by Voyage AI embeddings and MongoDB Atlas Vector Search.
-
-### Interactive Cooking Mode
-
-- Check off ingredients as you gather them
-- Mark steps as complete while cooking
-- Track your cooking history
-- Resume where you left off
-
-## Security
-
-- All API routes are protected with authentication
-- Admin routes require admin authorization
-- Environment variables for sensitive data
-- JWT-based session management
-
-## Contributing
-
-This is a personal project, but suggestions and feedback are welcome!
+See [CONTEXT.md](CONTEXT.md) for the full architecture, data model, authentication rules, endpoint inventory, environment variables, and maintenance procedures. UI rules live in [.specs/DESIGN.md](.specs/DESIGN.md). Contributor instructions, including agent-neutral coding guidance, are in [AGENTS.md](AGENTS.md). `CLAUDE.md` is retained only as a compatibility pointer.
 
 ## License
 
-MIT
-
----
-
-**Las Recetas de Toti** - Making cooking easier with AI ✨
-
-
+A license file is not currently included. The former README's MIT claim was not backed by a repository license document; add a `LICENSE` file with the intended terms before redistributing this project.
 

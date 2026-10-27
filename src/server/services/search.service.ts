@@ -12,7 +12,7 @@ import { EmbeddingService } from '@/server/services/embedding.service';
  *
  * Both the page render and `GET /api/search` go through here so the ranking a
  * user sees and the ranking you can inspect over HTTP cannot drift apart —
- * which is how an earlier scoring regression went unnoticed (see CLAUDE.md).
+ * which is how an earlier scoring regression went unnoticed (see AGENTS.md).
  *
  * Note what is *not* here: logging. A search is an event that happens once; its
  * results are a projection that can be rendered any number of times (a reload, a
