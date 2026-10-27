@@ -42,7 +42,7 @@ function isAllowedRecipeUrl(rawUrl: string): boolean {
 
 export async function POST(request: NextRequest) {
   try {
-    // Require an authenticated, approved user (prevents open-relay abuse).
+    // Require an authenticated user (prevents open-relay abuse).
     const gate = await requireApproved();
     if (isDenied(gate)) return gate.response;
 
@@ -245,7 +245,7 @@ This email was sent from Recetas de Toti
   } catch (error) {
     console.error('Error sending email:', error);
     // Brevo's own message is kept: "unrecognised recipient" and similar are
-    // actionable for the sender, and this route is behind approval-only auth.
+    // actionable for the sender, and this route requires Google authentication.
     return fail(500, error instanceof Error ? error.message : 'Failed to send email');
   }
 }

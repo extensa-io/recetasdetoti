@@ -19,7 +19,7 @@ interface RecipePageProps {
 export default async function RecipePage({ params, searchParams }: RecipePageProps) {
   const session = await auth();
 
-  if (!session || (session.user as any)?.authorization?.isApproved !== true) {
+  if (!session) {
     redirect('/');
   }
 

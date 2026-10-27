@@ -36,13 +36,12 @@ export default async function Home({ searchParams }: HomeProps) {
             <img src="/icon-192.png" alt="" className={styles.heroMark} />
             <h1 className={styles.heroTitle}>Las Recetas de Toti</h1>
             <p className={styles.heroSubtitle}>
-              A private family recipe collection, with search and a cooking assistant.
+              A family recipe collection, with search and a cooking assistant.
             </p>
             <p className={styles.heroTagline}>Lo mío es el fútbol y la buena mesa.</p>
             <div className={styles.heroAction}>
               <SignInButton expectedAuthenticated={false} />
             </div>
-            <p className={styles.heroNote}>Invite only. New accounts need approval.</p>
           </div>
         </div>
       </main>

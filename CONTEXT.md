@@ -15,7 +15,7 @@ Companion document: `.specs/DESIGN.md` covers visual identity and UI implementat
 
 ### What this is
 
-A private, invite-only recipe cookbook for one family, built around three things
+A Google-authenticated recipe cookbook for family and friends, built around three things
 the code invests most heavily in:
 
 1. **Getting recipes in without typing them.** Paste text, upload up to five
@@ -31,16 +31,15 @@ the code invests most heavily in:
    cooking history, multi-recipe cooking sessions, and a consolidated shopping
    list.
 
-Audience: a tiny set of approved Google accounts. One admin (bootstrapped by
-`npm run setup-admin`) curates content; everyone else reads, searches, cooks, and
-shares.
+Audience: anyone with a Google account can sign in and read, search, cook, and
+share. One admin (bootstrapped by `npm run setup-admin`) curates content; admin
+capability remains restricted.
 
 ### Non-goals (evidenced in code)
 
-- **No public or self-service signup.** The `signIn` callback in `src/auth.ts`
-  redirects any account without `authorization.isApproved` to
-  `/auth/not-approved` and issues no session. Approval is manual, via
-  `/admin/users` or `scripts/manage-users.ts`.
+- **Google account required.** Anyone with a Google account can sign in and use
+  the cookbook. There is no separate signup or approval flow. Admin capability
+  remains restricted to explicitly bootstrapped admins.
 - **No multi-tenancy.** There is no org/tenant/workspace field anywhere. Recipes
   are global; only progress, history, sessions, search logs, and recently-viewed
   are scoped by `userId`.
@@ -112,7 +111,7 @@ generation globally, because every page depends on the session.
 | `src/types/` | Ambient declarations only (`next-auth.d.ts` module augmentation) |
 | `src/server/models/` | One file per collection: interface, `get*Collection()`, collection-specific aggregations |
 | `src/server/services/` | `EmbeddingService`, `search.service`, `search-submit` |
-| `src/auth.ts` | NextAuth v5 config: Google provider, Mongo adapter, database sessions, approval gate |
+| `src/auth.ts` | NextAuth v5 config: Google provider, Mongo adapter, database sessions, admin authorization |
 | `scripts/` | Standalone `tsx` admin/maintenance/eval scripts (section 7) |
 | `tests/` | Vitest suite, mirrors `src/`. Never put tests in `src/` |
 | `assets/md/` | Markdown source corpus for the (now retired) bulk importer |
@@ -212,7 +211,8 @@ which is why "champin" finds "Champiñones") and
 `email` (unique), `name`, `image`, `emailVerified`, plus:
 
 - `authorization: {isApproved: boolean, isAdmin: boolean, approvedAt?, approvedBy?: ObjectId}`
-  is the entire access-control model. Indexed on `authorization.isApproved`.
+  stores admin authorization plus legacy approval metadata. `isApproved` is not
+  an access gate; admin status is checked by `requireAdmin()`.
 - `searchPreferences: {autoSelectTopResult: boolean}` is the only preference with a UI.
 - `recentlyViewed: {recipeId, viewedAt}[]` is **embedded, capped at 10**, maintained
   by one atomic update pipeline (`recordRecipeView`) that prepends, filters the
@@ -286,24 +286,20 @@ that referenced them.
 
 ## 4. Business Rules & Workflows
 
-### 4.1 Sign-in and approval (`src/auth.ts`)
+### 4.1 Sign-in and authorization (`src/auth.ts`)
 
 1. Google OAuth only; `MongoDBAdapter`; session strategy `'database'`.
-2. `signIn` callback: no email → reject. Look up by email; if
-   `authorization.isApproved` is not true, return the string
-   `'/auth/not-approved'`. The adapter still persists the user record, so a
-   first-time visitor becomes an approvable row without ever holding a session.
-3. `session` callback mirrors `user.id` and `authorization` onto the session, so
-   guards need no extra DB round-trip.
-4. Defense in depth: every API route re-checks with `requireApproved()` or
-   `requireAdmin()`.
-5. `requireAdmin()` checks `isAdmin` only, on the documented assumption that
-   admins are approved by construction.
-6. Bootstrap with `npm run setup-admin`; ongoing approval via `/admin/users`
-   (`PATCH /api/admin/users/[id]`) or `scripts/manage-users.ts`.
-
-Rules enforced in `PATCH /api/admin/users/[id]`: you cannot revoke your own
-approval, and you cannot revoke an admin. `isAdmin` is never editable over HTTP.
+2. `signIn` callback: require a Google account with an email. No approval is
+   required; new and existing Google users receive sessions.
+3. `session` callback mirrors `user.id` and admin authorization onto the session.
+   The legacy `isApproved` session field is always true for compatibility and is
+   not an access-control decision.
+4. Every cookbook API route requires authentication through the historically
+   named `requireApproved()` helper; that helper now checks only for a session
+   with an email. Admin routes still require `requireAdmin()`.
+5. Admin capability remains restricted to users explicitly configured with
+   `isAdmin` (bootstrap with `npm run setup-admin`). It is never editable over
+   HTTP. The former approval PATCH endpoint returns 410.
 
 ### 4.2 Recipe creation (`POST /api/recipes`)
 
@@ -332,7 +328,7 @@ Admin only, rate limited to 30/hour per user. Up to five Claude
 
 `SearchBar` posts to the `runSearchAction` server action:
 
-1. `approvedUser()`; unauthenticated → `/`, unapproved → `/auth/not-approved`.
+1. `approvedUser()`; unauthenticated → `/`; any authenticated Google account may continue.
 2. `parseSearchQuery` sanitizes and caps input.
 3. `submitSearch()`: rate limit `search:{userId}` 30/min → `runSearch()` → always `logSearch()` with the full ranking → decide.
 4. `runSearch()`: throws `not-configured` without `VOYAGE_API_KEY`; checks the 60 s result cache; embeds the query (5 min cache); calls `searchRecipesHybrid`.
@@ -509,9 +505,9 @@ Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
 ## 6. API / Endpoint Inventory
 
 All under `src/app/api/`. Everything except `/api/health` and the NextAuth
-handler requires an authenticated, approved session. Auth column: **Any** =
-`requireApproved()`, **Admin** = `requireAdmin()`. Rate limits are per user, in
-memory, per instance.
+handler requires an authenticated Google session. Auth column: **Any** =
+`requireApproved()` (historical helper name; authentication only), **Admin** =
+`requireAdmin()`. Rate limits are per user, in memory, per instance.
 
 | Method | Path | Auth | Limit | Request | Success payload |
 |---|---|---|---|---|---|
@@ -536,8 +532,8 @@ memory, per instance.
 | GET | `/api/search/suggest` | Any | 120/min | `?q=&limit=` (≤ 20, default 8) | `{suggestions: [{_id, slug, title, cuisine}]}` |
 | GET | `/api/user/search-preferences` | Any | – | – | `{autoSelectTopResult}` |
 | POST | `/api/user/search-preferences` | Any | – | `{autoSelectTopResult: boolean}` | Saved preferences |
-| GET | `/api/admin/users` | Admin | – | – | Users, unapproved first then newest, each `{id, email, name, image, isApproved, isAdmin, approvedAt, createdAt, isSelf}` |
-| PATCH | `/api/admin/users/[id]` | Admin | – | `{isApproved: boolean}` | `{id, email, name, isApproved, isAdmin, approvedAt}` |
+| GET | `/api/admin/users` | Admin | – | – | Registered Google accounts, newest first, each `{id, email, name, image, isApproved, isAdmin, approvedAt, createdAt, isSelf}` (`isApproved` is legacy and always true) |
+| PATCH | `/api/admin/users/[id]` | Admin | – | – | 410; user approval has been retired |
 | GET | `/api/cooking-session` | Any | – | – | `[{recipeId, slug, title, cuisine, difficulty, startedAt}]` |
 | POST | `/api/cooking-session` | Any | – | `{slug}` | `{message}` |
 | DELETE | `/api/cooking-session` | Any | – | `?slug=` optional | `{deletedCount}` |
@@ -546,7 +542,7 @@ memory, per instance.
 | POST | `/api/share/email` | Any | 10/h | `{to, recipeTitle, recipeDescription?, recipeUrl}` | `{message, messageId}` |
 
 Status codes in use: 400 validation (including AI refusals and upstream fetch
-failures), 401 unauthenticated, 403 not approved / not admin, 404 missing recipe
+failures), 401 unauthenticated, 403 not admin, 404 missing recipe
 or user or search log, 429 rate limited, 500 unexpected, 503 search unavailable
 (`not-configured`, `atlas-unsupported`, `index-missing`).
 
@@ -644,8 +640,9 @@ extending both the union and the action's switch.
 1. **All UI must conform to `.specs/DESIGN.md`.** Do not introduce a fourth
    styling system or a third palette.
 2. **Every new API route starts with `requireApproved()` or `requireAdmin()`**
-   from `src/lib/api-guard.ts`, before any other work. Never trust the `signIn`
-   gate alone.
+   from `src/lib/api-guard.ts`, before any other work. `requireApproved()` is a
+   historical name and now requires only authentication; never trust the
+   `signIn` callback alone.
 3. **Every new route uses the `{success, data|error}` envelope via `ok()`/`fail()`.**
    The only sanctioned exceptions are `/api/health` (a probe format) and
    `POST /api/search/click` (fire-and-forget; the client never reads the body).
@@ -747,8 +744,8 @@ pipeline changes.
 1. The rate limiter and both search caches are per-instance; on Vercel the
    documented limits are not global. `sweep()` only runs once the map holds 5 000
    entries.
-2. `requireAdmin()` never checks `isApproved`; a revoked admin is only prevented
-   by the PATCH route's own guard.
+2. `isApproved` is legacy metadata only and no longer gates cookbook access;
+   admin status remains protected by `requireAdmin()`.
 3. `eslint.ignoreDuringBuilds: true` means lint errors never fail a build, by
    design so a warning cannot block a deploy; the pre-push hook now runs lint,
    tests, and build.

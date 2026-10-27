@@ -7,11 +7,7 @@ import styles from './page.module.css';
 export default async function CookingIngredientsPage() {
   const session = await auth();
 
-  if (
-    !session ||
-    (session.user as { authorization?: { isApproved?: boolean } })
-      ?.authorization?.isApproved !== true
-  ) {
+  if (!session) {
     redirect('/');
   }
 

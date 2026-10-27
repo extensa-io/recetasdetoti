@@ -4,9 +4,8 @@ import { getUserCollection } from '@/server/models/user.model';
 /**
  * GET /api/admin/users
  *
- * List every user with their approval state. Pending users (no `authorization`
- * document, or `isApproved !== true`) sort first so the approval queue is the
- * first thing an admin sees.
+ * List registered Google accounts. `isApproved` is returned as a legacy field;
+ * cookbook access is open to all authenticated accounts.
  */
 export async function GET() {
   try {
@@ -35,15 +34,13 @@ export async function GET() {
         email: user.email,
         name: user.name ?? null,
         image: user.image ?? null,
-        isApproved: user.authorization?.isApproved === true,
+        isApproved: true,
         isAdmin: user.authorization?.isAdmin === true,
         approvedAt: user.authorization?.approvedAt ?? null,
         createdAt: user.createdAt ?? null,
         isSelf: user._id!.toString() === gate.user.id,
       }))
       .sort((a, b) => {
-        // Pending first, then newest-known first within each group.
-        if (a.isApproved !== b.isApproved) return a.isApproved ? 1 : -1;
         const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
         const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
         return bTime - aTime;

@@ -32,8 +32,7 @@ export default async function AdminUsersPage() {
         <div className={styles.content}>
           <h1 className={styles.title}>Users</h1>
           <p className={styles.subtitle}>
-            Approve new sign-ups or revoke access. Unapproved users can sign in with
-            Google but never receive a session.
+            Google accounts that sign in can access the recipe collection. Admin access is assigned separately.
           </p>
           <AdminUsersView />
         </div>

@@ -16,7 +16,7 @@ import { parseSearchQuery, buildResultsHref, buildRecipeHref } from '@/lib/searc
 export async function runSearchAction(formData: FormData): Promise<void> {
   const gate = await approvedUser();
   if (!gate.ok) {
-    redirect(gate.status === 401 ? '/' : '/auth/not-approved');
+    redirect('/');
   }
 
   const parsed = parseSearchQuery({

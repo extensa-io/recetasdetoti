@@ -38,16 +38,17 @@ describe('approvedUser', () => {
     expect(await approvedUser()).toMatchObject({ ok: false, status: 401 });
   });
 
-  it('rejects an unapproved user with 403', async () => {
+  it('allows an authenticated user regardless of legacy approval state', async () => {
     mockAuth.mockResolvedValue({
       user: { id: 'x', email: 'new@example.com', authorization: { isApproved: false, isAdmin: false } },
     });
-    expect(await approvedUser()).toMatchObject({ ok: false, status: 403 });
+    const result = await approvedUser();
+    expect(result.ok).toBe(true);
   });
 
-  it('rejects a user with no authorization block with 403', async () => {
+  it('allows authenticated users without a legacy authorization block', async () => {
     mockAuth.mockResolvedValue({ user: { id: 'x', email: 'new@example.com' } });
-    expect(await approvedUser()).toMatchObject({ ok: false, status: 403 });
+    expect((await approvedUser()).ok).toBe(true);
   });
 });
 
@@ -60,7 +61,7 @@ describe('requireApproved', () => {
     expect(isDenied(gate)).toBe(false);
   });
 
-  it('maps the 401 from approvedUser onto an HTTP response', async () => {
+  it('maps missing authentication onto a 401 HTTP response', async () => {
     mockAuth.mockResolvedValue(null);
     const gate = await requireApproved();
     expect(isDenied(gate)).toBe(true);
@@ -70,19 +71,12 @@ describe('requireApproved', () => {
     }
   });
 
-  it('maps the 403 from approvedUser onto an HTTP response', async () => {
+  it('allows an authenticated user with a false legacy approval flag', async () => {
     mockAuth.mockResolvedValue({
       user: { id: 'x', email: 'new@example.com', authorization: { isApproved: false, isAdmin: false } },
     });
     const gate = await requireApproved();
-    expect(isDenied(gate)).toBe(true);
-    if (isDenied(gate)) {
-      expect(gate.response.status).toBe(403);
-      expect(await gate.response.json()).toEqual({
-        success: false,
-        error: 'Your account is pending approval.',
-      });
-    }
+    expect(isDenied(gate)).toBe(false);
   });
 });
 

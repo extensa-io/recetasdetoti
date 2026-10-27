@@ -2,7 +2,6 @@ import NextAuth from 'next-auth';
 import Google from 'next-auth/providers/google';
 import { MongoDBAdapter } from '@auth/mongodb-adapter';
 import clientPromise from './lib/mongodb';
-import { getUserCollection } from '@/server/models/user.model';
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
   providers: [
@@ -17,20 +16,9 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
   callbacks: {
     async signIn({ user }) {
-      if (!user.email) return false;
-
-      const userCollection = await getUserCollection();
-      const dbUser = await userCollection.findOne({ email: user.email });
-
-      // Deny both brand-new and existing-but-unapproved users. The adapter
-      // still persists a new user record (so an admin can approve them later),
-      // but returning the redirect prevents an unapproved session from being
-      // issued. Approval is also re-checked at the API layer (see api-guard).
-      if (!dbUser?.authorization?.isApproved) {
-        return '/auth/not-approved';
-      }
-
-      return true;
+      // Any Google account with an email can access the cookbook. Admin
+      // authorization is preserved separately on the adapter user record.
+      return Boolean(user.email);
     },
     async session({ session, user }) {
       if (session?.user) {
@@ -39,14 +27,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.id = user.id;
 
         const authorization = user.authorization;
-        if (authorization) {
-          session.user.authorization = {
-            isApproved: authorization.isApproved,
-            isAdmin: authorization.isAdmin,
-            approvedAt: authorization.approvedAt,
-            approvedBy: authorization.approvedBy?.toString(),
-          };
-        }
+        session.user.authorization = {
+          // Retain this legacy field as true for compatibility; it no longer
+          // gates sign-in or cookbook access.
+          isApproved: true,
+          isAdmin: authorization?.isAdmin === true,
+          approvedAt: authorization?.approvedAt,
+          approvedBy: authorization?.approvedBy?.toString(),
+        };
       }
       return session;
     },

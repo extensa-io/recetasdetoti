@@ -58,7 +58,7 @@ describe('GET /api/admin/users', () => {
     expect(body.error).toBe('Admin access required');
   });
 
-  it('lists users with pending ones first', async () => {
+  it('lists all users newest first and treats legacy pending accounts as accessible', async () => {
     mockAuth.mockResolvedValue(adminSession);
     mockFind([
       {
@@ -82,11 +82,11 @@ describe('GET /api/admin/users', () => {
     expect(body.success).toBe(true);
     expect(body.data).toHaveLength(2);
     expect(body.data[0].email).toBe('newbie@example.com');
-    expect(body.data[0].isApproved).toBe(false);
+    expect(body.data[0].isApproved).toBe(true);
     expect(body.data[1].isApproved).toBe(true);
   });
 
-  it('flags the calling admin as isSelf and treats a missing authorization as pending', async () => {
+  it('flags the calling admin as isSelf and treats legacy users as accessible', async () => {
     mockAuth.mockResolvedValue(adminSession);
     mockFind([
       { _id: adminId, email: 'admin@example.com', authorization: { isApproved: true, isAdmin: true } },
@@ -101,7 +101,7 @@ describe('GET /api/admin/users', () => {
     expect(self.isSelf).toBe(true);
     expect(self.isAdmin).toBe(true);
     expect(newbie.isSelf).toBe(false);
-    expect(newbie.isApproved).toBe(false);
+    expect(newbie.isApproved).toBe(true);
   });
 
   it('returns 500 when the query throws', async () => {

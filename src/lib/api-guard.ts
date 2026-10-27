@@ -4,8 +4,8 @@ import { auth } from '@/auth';
 
 /**
  * Shape of the session user after our `session()` callback enriches it
- * (see src/auth.ts). `authorization` is only present for users that exist
- * in the database.
+ * (see src/auth.ts). Google-authenticated users can access cookbook features;
+ * authorization is retained only for admin capabilities and legacy data.
  */
 export interface SessionUser {
   id: string;
@@ -26,14 +26,15 @@ export type GuardResult = GuardSuccess | { response: NextResponse };
 /**
  * Auth result in plain values rather than HTTP.
  *
- * Server Actions need the same approval check as route handlers, but a
+ * Server Actions need the same authentication check as route handlers, but a
  * `NextResponse` is meaningless in an action — it can only redirect or return
  * serialisable data. So the check lives here and `requireApproved()` is the
- * HTTP-shaped wrapper over it, keeping one implementation of the rule.
+ * HTTP-shaped wrapper over it. The historical name remains for route stability;
+ * approval is no longer required.
  */
 export type ApprovedUserResult =
   | { ok: true; session: Session; user: SessionUser }
-  | { ok: false; status: 401 | 403; error: string };
+  | { ok: false; status: 401; error: string };
 
 /** Standard `{ success: false, error }` JSON error response. */
 export function fail(status: number, error: string): NextResponse {
@@ -68,9 +69,8 @@ export function isDenied(result: GuardResult): result is { response: NextRespons
 }
 
 /**
- * Require an authenticated, APPROVED user. Enforcement lives here (not just in
- * the NextAuth signIn callback) so the API surface is protected even for
- * lingering or newly-created unapproved sessions.
+ * Require an authenticated Google user. Kept under its historical name so API
+ * callers do not need to change; approval is not an access requirement.
  */
 export async function approvedUser(): Promise<ApprovedUserResult> {
   const session = await auth();
@@ -78,9 +78,6 @@ export async function approvedUser(): Promise<ApprovedUserResult> {
 
   if (!user?.email) {
     return { ok: false, status: 401, error: 'Unauthorized' };
-  }
-  if (user.authorization?.isApproved !== true) {
-    return { ok: false, status: 403, error: 'Your account is pending approval.' };
   }
   return { ok: true, session: session!, user };
 }
@@ -94,8 +91,8 @@ export async function requireApproved(): Promise<GuardResult> {
 }
 
 /**
- * Require an authenticated ADMIN user. Admins are approved by construction
- * (see `npm run setup-admin`), so an admin check implies approval.
+ * Require an authenticated ADMIN user. Admin capability remains restricted to
+ * users explicitly marked as admins (see `npm run setup-admin`).
  */
 export async function requireAdmin(): Promise<GuardResult> {
   const session = await auth();
