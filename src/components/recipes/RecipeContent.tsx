@@ -12,7 +12,7 @@ interface RecipeContentProps {
 }
 
 interface Section {
-  type: 'heading' | 'text' | 'ingredient' | 'step' | 'empty';
+  type: 'heading' | 'text' | 'ingredient' | 'step' | 'note' | 'empty';
   content: string;
   level?: number;
   index?: number;
@@ -102,7 +102,14 @@ export function RecipeContent({ slug, content, onProgressChange, resetTrigger }:
   while (i < sections.length) {
     const s = sections[i];
 
-    if (s.type === 'ingredient') {
+    if (s.type === 'note') {
+      const lines: string[] = [];
+      while (i < sections.length && (sections[i].type === 'note' || sections[i].type === 'empty')) {
+        lines.push(sections[i].content);
+        i++;
+      }
+      nodes.push(<NotesMarkdown key={`notes-${i}`} markdown={lines.join('\n')} />);
+    } else if (s.type === 'ingredient') {
       // Collect all consecutive ingredients into one bordered box
       const items: Section[] = [];
       while (i < sections.length && sections[i].type === 'ingredient') {
@@ -192,28 +199,51 @@ function parseContent(content: string): Section[] {
   let ingredientIndex = 0;
   let stepIndex = 0;
   let state = INITIAL_SECTION_STATE;
+  let notesLevel: number | null = null;
 
   for (const line of lines) {
     const trimmed = line.trim();
+    const headingMatch = trimmed.match(/^(#{1,6})\s+(.+)/);
 
-    if (trimmed === '') {
-      sections.push({ type: 'empty', content: '' });
+    if (headingMatch) {
+      const depth = headingMatch[1].length;
+      const heading = headingMatch[2];
+
+      // Deeper headings belong to the Notes markdown; a peer or parent heading
+      // starts a new recipe section.
+      if (notesLevel !== null && depth > notesLevel) {
+        sections.push({ type: 'note', content: line.trimEnd() });
+        continue;
+      }
+      if (notesLevel !== null && depth <= notesLevel) notesLevel = null;
+
+      if (/^notes?(?:\s|:|[-–—]|$)/i.test(heading)) notesLevel = depth;
+
+      // The recipe renderer supports up to h4 (markdown ##); deeper headings
+      // outside Notes remain ordinary content.
+      if (depth <= 3) {
+        // `#` renders as h2 so the page's own h1 stays the title.
+        sections.push({ type: 'heading', content: heading, level: depth + 1 });
+
+        const previous = state;
+        state = advanceSection(heading, depth, previous);
+        // Only restart numbering when a section actually opens, so sub-groups
+        // inside one section keep unique progress indices.
+        if (state.section === 'ingredients' && previous.section !== 'ingredients') ingredientIndex = 0;
+        if (state.section === 'steps' && previous.section !== 'steps') stepIndex = 0;
+      } else {
+        sections.push({ type: 'text', content: trimmed });
+      }
       continue;
     }
 
-    const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)/);
-    if (headingMatch) {
-      const depth = headingMatch[1].length;
-      const content = headingMatch[2];
-      // `#` renders as h2 so the page's own h1 stays the title.
-      sections.push({ type: 'heading', content, level: depth + 1 });
+    if (notesLevel !== null) {
+      sections.push({ type: 'note', content: line.trimEnd() });
+      continue;
+    }
 
-      const previous = state;
-      state = advanceSection(content, depth, previous);
-      // Only restart numbering when a section actually opens, so sub-groups
-      // inside one section keep unique progress indices.
-      if (state.section === 'ingredients' && previous.section !== 'ingredients') ingredientIndex = 0;
-      if (state.section === 'steps' && previous.section !== 'steps') stepIndex = 0;
+    if (trimmed === '') {
+      sections.push({ type: 'empty', content: '' });
       continue;
     }
 
@@ -241,4 +271,86 @@ function parseContent(content: string): Section[] {
   }
 
   return sections;
+}
+
+function NotesMarkdown({ markdown }: { markdown: string }) {
+  const lines = markdown.split('\n');
+  const blocks: React.ReactNode[] = [];
+  let index = 0;
+
+  while (index < lines.length) {
+    if (!lines[index].trim()) {
+      index++;
+      continue;
+    }
+
+    const heading = lines[index].match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      const level = Math.min(heading[1].length + 1, 6);
+      const Tag = `h${level}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+      blocks.push(<Tag key={`heading-${index}`} className={styles.noteHeading}>{renderInlineMarkdown(heading[2])}</Tag>);
+      index++;
+      continue;
+    }
+
+    const listMatch = lines[index].match(/^\s{0,3}([-+*]|\d+\.)\s+(.+)/);
+    if (listMatch) {
+      const ordered = /^\d+\./.test(listMatch[1]);
+      const items: React.ReactNode[] = [];
+      while (index < lines.length) {
+        const item = lines[index].match(/^\s{0,3}([-+*]|\d+\.)\s+(.+)/);
+        if (!item || /^\d+\./.test(item[1]) !== ordered) break;
+        items.push(<li key={index}>{renderInlineMarkdown(item[2])}</li>);
+        index++;
+      }
+      const List = ordered ? 'ol' : 'ul';
+      blocks.push(<List key={`list-${index}`} className={styles.noteList}>{items}</List>);
+      continue;
+    }
+
+    const paragraph: string[] = [];
+    while (index < lines.length && lines[index].trim()) {
+      if (paragraph.length > 0 && (/^\s{0,3}#{1,6}\s+/.test(lines[index]) || /^\s{0,3}([-+*]|\d+\.)\s+/.test(lines[index]))) break;
+      paragraph.push(lines[index].trim());
+      index++;
+    }
+    blocks.push(
+      <p key={`paragraph-${index}`} className={styles.noteParagraph}>
+        {paragraph.map((line, lineIndex) => (
+          <span key={lineIndex}>
+            {lineIndex > 0 && <br />}
+            {renderInlineMarkdown(line)}
+          </span>
+        ))}
+      </p>
+    );
+  }
+
+  return <div className={styles.notes}>{blocks}</div>;
+}
+
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const pattern = /(\[[^\]]+\]\(https?:\/\/[^\s)]+\)|\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*|_[^_]+_)/g;
+  const nodes: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    const token = match[0];
+    if (token.startsWith('[')) {
+      const link = token.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/)!;
+      nodes.push(<a key={match.index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>);
+    } else if (token.startsWith('**') || token.startsWith('__')) {
+      nodes.push(<strong key={match.index}>{token.slice(2, -2)}</strong>);
+    } else if (token.startsWith('`')) {
+      nodes.push(<code key={match.index}>{token.slice(1, -1)}</code>);
+    } else {
+      nodes.push(<em key={match.index}>{token.slice(1, -1)}</em>);
+    }
+    lastIndex = match.index + token.length;
+  }
+
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
 }

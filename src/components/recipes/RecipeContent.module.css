@@ -108,6 +108,48 @@
   margin-bottom: 1rem;
 }
 
+.notes {
+  margin-bottom: 1rem;
+}
+
+.noteHeading {
+  margin: 1rem 0 0.5rem;
+  color: var(--ink);
+  font-family: var(--font-playfair), Georgia, serif;
+  font-size: 1.125rem;
+}
+
+.noteParagraph {
+  margin: 0 0 0.75rem;
+  white-space: pre-wrap;
+}
+
+.noteList {
+  margin: 0 0 0.75rem 1.5rem;
+  padding-left: 0.75rem;
+}
+
+.noteList li {
+  padding-left: 0.25rem;
+}
+
+.noteList li + li {
+  margin-top: 0.25rem;
+}
+
+.notes a {
+  color: var(--tomato);
+  text-decoration: underline;
+}
+
+.notes code {
+  padding: 0.1rem 0.25rem;
+  border-radius: 3px;
+  background: var(--it-bg);
+  font-family: 'Courier New', Courier, monospace;
+  font-size: 0.9em;
+}
+
 /* ── Ingredient box (all ingredients grouped) ───────────────────────────── */
 .ingredientsBox {
   border: 1px solid var(--rule, #d4c5a9);
