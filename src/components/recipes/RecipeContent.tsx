@@ -247,6 +247,13 @@ function parseContent(content: string): Section[] {
       continue;
     }
 
+    // Keep Markdown table rows together for the block renderer instead of
+    // flattening each row into a separate paragraph.
+    if (isMarkdownTableRow(trimmed)) {
+      sections.push({ type: 'note', content: line.trimEnd() });
+      continue;
+    }
+
     if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
       const content = trimmed.slice(2);
       if (state.section === 'ingredients') {
@@ -281,6 +288,50 @@ function NotesMarkdown({ markdown }: { markdown: string }) {
   while (index < lines.length) {
     if (!lines[index].trim()) {
       index++;
+      continue;
+    }
+
+    const headerCells = splitMarkdownTableRow(lines[index]);
+    const separatorCells = index + 1 < lines.length
+      ? splitMarkdownTableRow(lines[index + 1])
+      : null;
+    if (
+      headerCells && separatorCells &&
+      separatorCells.length === headerCells.length &&
+      separatorCells.every((cell) => /^:?-{3,}:?$/.test(cell))
+    ) {
+      const rows: string[][] = [];
+      index += 2;
+      while (index < lines.length) {
+        const cells = splitMarkdownTableRow(lines[index]);
+        if (!cells || !lines[index].trim()) break;
+        rows.push(cells);
+        index++;
+      }
+      blocks.push(
+        <div key={`table-${index}`} className={styles.tableWrapper}>
+          <table className={styles.table}>
+            <thead>
+              <tr>{headerCells.map((cell, cellIndex) => (
+                <th key={cellIndex} scope="col" className={styles[getTableAlignment(separatorCells[cellIndex])]}>
+                  {renderInlineMarkdown(cell)}
+                </th>
+              ))}</tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {headerCells.map((_, cellIndex) => (
+                    <td key={cellIndex} className={styles[getTableAlignment(separatorCells[cellIndex])]}>
+                      {renderInlineMarkdown(row[cellIndex] ?? '')}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
       continue;
     }
 
@@ -327,6 +378,23 @@ function NotesMarkdown({ markdown }: { markdown: string }) {
   }
 
   return <div className={styles.notes}>{blocks}</div>;
+}
+
+function isMarkdownTableRow(line: string): boolean {
+  return splitMarkdownTableRow(line) !== null;
+}
+
+function splitMarkdownTableRow(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.includes('|')) return null;
+  const cells = trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+  return cells.length > 1 ? cells : null;
+}
+
+function getTableAlignment(separator: string): 'alignLeft' | 'alignCenter' | 'alignRight' {
+  if (separator.startsWith(':') && separator.endsWith(':')) return 'alignCenter';
+  if (separator.endsWith(':')) return 'alignRight';
+  return 'alignLeft';
 }
 
 function renderInlineMarkdown(text: string): React.ReactNode[] {

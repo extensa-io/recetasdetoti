@@ -137,6 +137,37 @@
   margin-top: 0.25rem;
 }
 
+.tableWrapper {
+  max-width: 100%;
+  margin: 0 0 1rem;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-recipe);
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--rule);
+}
+
+.table th {
+  background: var(--it-bg);
+  font-weight: 700;
+}
+
+.table tr:nth-child(even) td {
+  background: var(--en-bg);
+}
+
+.alignLeft { text-align: left; }
+.alignCenter { text-align: center; }
+.alignRight { text-align: right; }
+
 .notes a {
   color: var(--tomato);
   text-decoration: underline;
