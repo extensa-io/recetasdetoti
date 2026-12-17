@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { claudeRequest, messageText } from '@/lib/claude-model';
 
 if (!process.env.ANTHROPIC_API_KEY) {
   throw new Error('ANTHROPIC_API_KEY environment variable is required');
@@ -16,9 +17,8 @@ export async function generateRecipeResponse(prompt: string, context?: string): 
   Provide helpful, accurate cooking advice in Spanish or English based on the user's language.`;
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5',
-    max_tokens: 1000,
-    temperature: 0.8,
+    ...claudeRequest('medium'),
+    max_tokens: 1500,
     system: systemMessage,
     messages: [
       {
@@ -28,7 +28,5 @@ export async function generateRecipeResponse(prompt: string, context?: string): 
     ],
   });
 
-  return message.content.length > 0 && message.content[0].type === 'text'
-    ? message.content[0].text
-    : 'Sorry, I could not generate a response.';
+  return messageText(message) || 'Sorry, I could not generate a response.';
 }

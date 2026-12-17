@@ -80,17 +80,19 @@ describe('anthropic', () => {
         );
       });
 
-      it('uses the correct model, max_tokens and temperature', async () => {
+      it('uses sonnet 5.5 request defaults and no sampling params', async () => {
         mockCreate.mockResolvedValue(makeTextResponse('ok'));
         const { generateRecipeResponse } = await import('@/lib/anthropic');
         await generateRecipeResponse('hello');
         expect(mockCreate).toHaveBeenCalledWith(
           expect.objectContaining({
-            model: 'claude-sonnet-4-5',
-            max_tokens: 1000,
-            temperature: 0.8,
+            model: 'claude-sonnet-5-5',
+            max_tokens: 1500,
+            thinking: { type: 'between_tools' },
+            output_config: { effort: 'medium' },
           })
         );
+        expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('temperature');
       });
 
       it('mentions the app name in the system prompt', async () => {
@@ -131,15 +133,22 @@ describe('anthropic', () => {
         expect(result).toBe('Sorry, I could not generate a response.');
       });
 
-      it('uses only the first text block when multiple exist', async () => {
+      it('returns fallback string on a refusal', async () => {
+        mockCreate.mockResolvedValue({ stop_reason: 'refusal', content: [{ type: 'text', text: 'no' }] });
+        const { generateRecipeResponse } = await import('@/lib/anthropic');
+        expect(await generateRecipeResponse('hi')).toBe('Sorry, I could not generate a response.');
+      });
+
+      it('concatenates text blocks and skips leading thinking blocks', async () => {
         mockCreate.mockResolvedValue({
           content: [
+            { type: 'thinking', thinking: '', signature: 'sig' },
             { type: 'text', text: 'First' },
             { type: 'text', text: 'Second' },
           ],
         });
         const { generateRecipeResponse } = await import('@/lib/anthropic');
-        expect(await generateRecipeResponse('hi')).toBe('First');
+        expect(await generateRecipeResponse('hi')).toBe('FirstSecond');
       });
     });
 

@@ -1,4 +1,5 @@
 import { anthropic } from '@/lib/anthropic';
+import { claudeRequest, messageText } from '@/lib/claude-model';
 import { extractIngredientLines } from '@/lib/recipe-sections';
 
 /**
@@ -49,9 +50,8 @@ export async function consolidateIngredients(
     .join('\n\n');
 
   const message = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5',
-    max_tokens: 2000,
-    temperature: 0,
+    ...claudeRequest('medium'),
+    max_tokens: 3000,
     system: SYSTEM_PROMPT,
     messages: [
       {
@@ -61,10 +61,7 @@ export async function consolidateIngredients(
     ],
   });
 
-  const text =
-    message.content.length > 0 && message.content[0].type === 'text'
-      ? message.content[0].text
-      : '';
+  const text = messageText(message);
 
   return parseConsolidated(text);
 }

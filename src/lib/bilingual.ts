@@ -1,4 +1,5 @@
 import { anthropic } from '@/lib/anthropic';
+import { claudeRequest, messageText } from '@/lib/claude-model';
 import { parseModelJson } from '@/lib/model-json';
 import type { BilingualData, RecipeLanguage } from '@/server/models/recipe.model';
 
@@ -21,8 +22,8 @@ export async function generateBilingualData(
 
   try {
     const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-5',
-      max_tokens: 8000,
+      ...claudeRequest('high'),
+      max_tokens: 12000,
       messages: [
         {
           role: 'user',
@@ -60,7 +61,7 @@ Rules:
       ],
     });
 
-    const raw = response.content[0].type === 'text' ? response.content[0].text.trim() : '';
+    const raw = messageText(response).trim();
     if (!raw) return null;
     return parseModelJson<BilingualData>(raw);
   } catch (error) {
@@ -84,8 +85,8 @@ export async function detectLanguageWithAI(
   content: string
 ): Promise<RecipeLanguage | 'other'> {
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5',
-    max_tokens: 16,
+    ...claudeRequest('low'),
+    max_tokens: 32,
     messages: [
       {
         role: 'user',
@@ -106,7 +107,7 @@ ${content.slice(0, 6000)}`,
     ],
   });
 
-  const raw = response.content[0].type === 'text' ? response.content[0].text.trim().toLowerCase() : '';
+  const raw = messageText(response).trim().toLowerCase();
   const match = raw.match(/\b(it|fr|pt|es|en|other)\b/);
   return (match?.[1] ?? 'other') as RecipeLanguage | 'other';
 }
@@ -124,8 +125,8 @@ ${content.slice(0, 6000)}`,
  */
 export async function translateRecipeToEnglish(text: string): Promise<string> {
   const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-5',
-    max_tokens: 8000,
+    ...claudeRequest('high'),
+    max_tokens: 12000,
     messages: [
       {
         role: 'user',
@@ -134,7 +135,7 @@ export async function translateRecipeToEnglish(text: string): Promise<string> {
     ],
   });
 
-  const translated = response.content[0].type === 'text' ? response.content[0].text.trim() : '';
+  const translated = messageText(response).trim();
   if (!translated) throw new Error('Translation returned empty text');
   return translated;
 }

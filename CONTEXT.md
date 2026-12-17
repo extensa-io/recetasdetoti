@@ -304,7 +304,7 @@ that referenced them.
 ### 4.2 Recipe creation (`POST /api/recipes`)
 
 Admin only, rate limited to 30/hour per user. Up to five Claude
-`claude-sonnet-4-5` calls plus one Voyage call:
+`claude-sonnet-5-5` calls plus one Voyage call:
 
 1. **Validate and detect language** (`max_tokens: 500`) → `{shouldRejectTitle, isRecipe, language, reason}`. Unparseable output falls back to `{shouldRejectTitle: false, isRecipe: true, language: 'en'}`. A rejected title or non-recipe returns 400.
 2. **Translate + bilingual, in parallel** when `language ∈ BILINGUAL_LANGUAGES` (`it`, `fr`, `pt`, `es`), via `Promise.allSettled`. A bilingual failure is a **hard 500**: the app refuses to store a bilingual-language recipe without bilingual data. Other non-English languages are translated only.
@@ -367,7 +367,7 @@ throw: analytics must never fail a search.
 ### 4.8 Cooking
 
 - **Session**: `POST /api/cooking-session` upserts `(userId, recipeId)`. `GET` aggregates `$match → $sort startedAt desc → $lookup recipes → $unwind → $project`; `$unwind` silently drops sessions whose recipe was deleted. `DELETE` removes one by `?slug=` or all.
-- **Shopping list**: `GET /api/cooking-session/ingredients` (20/min) pulls each session recipe's content, runs `extractIngredientLines`, and makes one Claude call (`temperature: 0`) to merge duplicates into `{amount, item}` entries. `recipeCount` counts only recipes that contributed ≥ 1 ingredient.
+- **Shopping list**: `GET /api/cooking-session/ingredients` (20/min) pulls each session recipe's content, runs `extractIngredientLines`, and makes one Claude call to merge duplicates into `{amount, item}` entries. `recipeCount` counts only recipes that contributed ≥ 1 ingredient.
 - **Progress**: persisted per user per recipe for monolingual recipes. In the bilingual view progress is local-only and not persisted.
 - **History**: `POST` is idempotent per calendar day. The client sends its own `localDate` and `tzOffsetMinutes` so "today" is the cook's day; without them the route falls back to the server's local day. A same-day repeat returns 200 `'Already recorded today'`.
 
@@ -424,7 +424,7 @@ adjudication and writes nothing.
 
 ### Stack
 
-Versions below combine declared ranges from `package.json` with the lockfile-resolved versions in this checkout; check `package-lock.json`/`npm ls` after dependency changes. Next.js 16.4.3 (App Router, Turbopack), React 19.2.8, TypeScript `^5.7.2` (resolved 5.9.3; `strict: true`, `noEmit`), MongoDB driver `^7.6.0`, NextAuth `^5.0.0-beta.30` (resolved beta.32) with `@auth/mongodb-adapter` `^3.8.0` (resolved 3.11.3), `@anthropic-ai/sdk` `^0.29.0`, `voyageai` `^0.4.0`, Tailwind `^3.4.17` + PostCSS/autoprefixer, CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest `^4.1.12` + happy-dom `^21.0.4` + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat config (`eslint.config.mjs`) extending `eslint-config-next` 16.4.3/core-web-vitals.
+Versions below combine declared ranges from `package.json` with the lockfile-resolved versions in this checkout; check `package-lock.json`/`npm ls` after dependency changes. Next.js 16.4.3 (App Router, Turbopack), React 19.2.8, TypeScript `^5.7.2` (resolved 5.9.3; `strict: true`, `noEmit`), MongoDB driver `^7.6.0`, NextAuth `^5.0.0-beta.30` (resolved beta.32) with `@auth/mongodb-adapter` `^3.8.0` (resolved 3.11.3), `@anthropic-ai/sdk` `^1.22.0` (sends `anthropic-version: 2026-10-21`), `voyageai` `^0.4.0`, Tailwind `^3.4.17` + PostCSS/autoprefixer, CSS Modules. Node 22 (`.nvmrc`, Dockerfile; Next 16 requires >= 20.9). Vitest `^4.1.12` + happy-dom `^21.0.4` + Testing Library + MSW + mongodb-memory-server. ESLint 9 with flat config (`eslint.config.mjs`) extending `eslint-config-next` 16.4.3/core-web-vitals.
 
 Dependency security: run `npm audit` after dependency updates, keep the lockfile patched, and require a clean audit before release. The current dependency tree audits clean.
 
@@ -440,7 +440,13 @@ Three dependency facts that are load-bearing and non-obvious:
 - **ESLint is pinned to major 9** by the current Next ESLint config dependency
   constraints. Recheck peer compatibility before upgrading ESLint or Next.
 
-Models are pinned in code, not env: `claude-sonnet-4-5` for every Claude call,
+Models are pinned in code, not env: `claude-sonnet-5-5` for every Claude call
+(`src/lib/claude-model.ts`: every request spreads `claudeRequest(effort)`, which
+sets the model, `thinking: { type: 'between_tools' }` (no up-front thinking) and an
+explicit `output_config.effort`; responses are read with `messageText()`, which
+skips `thinking` blocks and returns '' on `stop_reason: 'refusal'`. Never send
+`temperature`/`top_p`/`top_k`, assistant prefill, or forced `tool_choice`; the
+API rejects them),
 `voyage-4-large` / 1024 dims (`EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS` in
 `embedding.service.ts` are the single source of truth), `rerank-2.5` for
 `$rerank`.
@@ -582,7 +588,7 @@ signal; prefer real usage from `search-stats`.
 
 ### 7.2 Third-party integration behavior
 
-- **Anthropic**: `claude-sonnet-4-5` for validation, translation, bilingual data,
+- **Anthropic**: `claude-sonnet-5-5` for validation, translation, bilingual data,
   formatting, metadata, image/PDF/URL extraction, ingredient consolidation, and
   chat. `src/lib/anthropic.ts` throws at import without a key.
 - **Voyage**: `voyage-4-large`, 1024 dims, `inputType` `document` vs `query`;
@@ -752,6 +758,11 @@ At that time, the 21 non-English recipes had distinct `originalContent` and full
 3. `eslint.ignoreDuringBuilds: true` means lint errors never fail a build, by
    design so a warning cannot block a deploy; the pre-push hook now runs lint,
    tests, and build.
+4. The 2026-12 move to `claude-sonnet-5-5` dropped `temperature` (the shopping
+   list ran at 0, chat at 0.8) and raised `max_tokens` ~1.5x for the new
+   tokenizer (~30% more tokens). Images are billed on the high-resolution tier
+   (up to ~2.5x tokens for large photos in `extract-from-image`). Effort levels
+   were chosen per call, not swept; revisit if output quality drifts.
 
 **Open questions**
 

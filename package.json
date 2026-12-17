@@ -25,7 +25,7 @@
     "search-stats": "tsx --env-file=.env scripts/search-stats.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.29.0",
+    "@anthropic-ai/sdk": "^1.22.0",
     "@auth/mongodb-adapter": "^3.8.0",
     "@types/node": "^22.10.1",
     "@types/react": "19.2.18",

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { claudeRequest, messageText } from '@/lib/claude-model';
 import { requireApproved, requireAdmin, isDenied } from '@/lib/api-guard';
 import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
@@ -169,8 +170,8 @@ export async function POST(request: NextRequest) {
     let validationResponse;
     try {
       validationResponse = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 500,
+        ...claudeRequest('low'),
+        max_tokens: 800,
         messages: [
           {
             role: 'user',
@@ -207,8 +208,7 @@ ${recipeText}`,
       );
     }
 
-    const validationText = validationResponse.content[0].type === 'text'
-      ? validationResponse.content[0].text : '';
+    const validationText = messageText(validationResponse);
 
     // Fails closed. The old code fell back to `{ isRecipe: true, language: 'en' }`
     // on a parse error, which meant an unreadable answer silently declared the
@@ -315,8 +315,8 @@ ${recipeText}`,
     let formattingResponse;
     try {
       formattingResponse = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 4000,
+        ...claudeRequest('high'),
+        max_tokens: 6000,
         messages: [{ role: 'user', content: RECIPE_TEMPLATE + '\n\n' + processedRecipeText }],
       });
     } catch (error: any) {
@@ -327,8 +327,7 @@ ${recipeText}`,
       );
     }
 
-    const rawFormatted = formattingResponse.content[0].type === 'text'
-      ? formattingResponse.content[0].text : '';
+    const rawFormatted = messageText(formattingResponse);
     if (!rawFormatted) {
       return NextResponse.json({ success: false, error: 'Failed to format recipe content' }, { status: 500 });
     }
@@ -339,8 +338,8 @@ ${recipeText}`,
     let metadataResponse;
     try {
       metadataResponse = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 1000,
+        ...claudeRequest('low'),
+        max_tokens: 1500,
         messages: [
           {
             role: 'user',
@@ -377,7 +376,7 @@ ${formattedContent}`,
       );
     }
 
-    const metadataText = metadataResponse.content[0].type === 'text' ? metadataResponse.content[0].text : '';
+    const metadataText = messageText(metadataResponse);
     // Same fenced-JSON hazard as the validation call, but a miss here is benign:
     // the recipe is still stored, just without metadata.
     const metadata: any =

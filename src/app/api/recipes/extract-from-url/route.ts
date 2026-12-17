@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { claudeRequest, messageText } from '@/lib/claude-model';
 import { requireAdmin, isDenied } from '@/lib/api-guard';
 import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
@@ -125,8 +126,8 @@ export async function POST(request: NextRequest) {
     let extractionResponse;
     try {
       extractionResponse = await anthropic.messages.create({
-        model: 'claude-sonnet-4-5',
-        max_tokens: 4000,
+        ...claudeRequest('medium'),
+        max_tokens: 6000,
         messages: [
           {
             role: 'user',
@@ -162,9 +163,7 @@ ${htmlContent}`,
       );
     }
 
-    const extractedText = extractionResponse.content[0].type === 'text'
-      ? extractionResponse.content[0].text
-      : '';
+    const extractedText = messageText(extractionResponse);
 
     if (!extractedText || extractedText.startsWith('ERROR:')) {
       return NextResponse.json(

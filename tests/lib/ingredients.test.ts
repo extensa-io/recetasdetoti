@@ -155,16 +155,17 @@ describe('ingredients', () => {
       ]);
     });
 
-    it('uses claude-sonnet-4-5 at temperature 0', async () => {
+    it('uses claude-sonnet-5-5 without sampling params', async () => {
       mockCreate.mockResolvedValue(makeTextResponse('[]'));
       const { consolidateIngredients } = await import('@/lib/ingredients');
       await consolidateIngredients([{ title: 'A', ingredients: ['1 onion'] }]);
       expect(mockCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          model: 'claude-sonnet-4-5',
-          temperature: 0,
+          model: 'claude-sonnet-5-5',
+          thinking: { type: 'between_tools' },
         })
       );
+      expect(mockCreate.mock.calls[0][0]).not.toHaveProperty('temperature');
     });
 
     it('sends only recipes that have ingredients, with titles and bullets', async () => {
