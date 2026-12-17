@@ -315,7 +315,7 @@ Admin only, rate limited to 30/hour per user. Up to five Claude
 
 ### 4.3 Extraction helpers
 
-- **Images/PDF** (`extract-from-image`, admin, 30/hour): images and PDFs are mutually exclusive; ≤ 5 images. Claude Vision returns text, or an `ERROR:`-prefixed string that the route surfaces as a **400 carrying the model's own message**.
+- **Images/PDF** (`extract-from-image`, admin, 30/hour): images and PDFs are mutually exclusive; ≤ 5 images. Files travel base64 in one JSON body, and Vercel rejects function bodies over 4.5 MB with a **plain-text** 413 before the handler runs, so the combined raw file size is capped at ~3.3 MB (`MAX_UPLOAD_BYTES` in `src/lib/upload-limits.ts`), not Anthropic's 32 MB PDF limit. The form checks it before sending; the route returns a JSON 413 for oversized payloads so `next dev` (no body limit) matches production; client fetches parse with `readJsonResponse()` (`src/lib/read-json-response.ts`) so non-JSON platform errors surface as readable messages. Larger files would need direct-to-storage uploads (e.g. Vercel Blob). Claude Vision returns text, or an `ERROR:`-prefixed string that the route surfaces as a **400 carrying the model's own message**.
 - **URL** (`extract-from-url`, admin, 30/hour): `assertPublicUrl` → `safeFetch` → `stripHtmlToText` (drops script/style/nav/footer/header/aside, decodes six entities, caps at 100 000 chars) → Claude. Upstream non-2xx maps to a 400 with per-status copy.
 
 ### 4.4 Update and delete
@@ -527,7 +527,7 @@ requires an email but does not enforce an email-domain allowlist. Auth column:
 | GET | `/api/recipes/[slug]/progress` | Any | – | – | `{checkedIngredients, checkedSteps}` |
 | POST | `/api/recipes/[slug]/progress` | Any | – | `{checkedIngredients: number[], checkedSteps: number[]}` | Saved progress |
 | DELETE | `/api/recipes/[slug]/progress` | Any | – | – | `{deleted: boolean}` |
-| POST | `/api/recipes/extract-from-image` | Admin | 30/h | `{images?: [{data, mediaType}] (≤5)}` xor `{pdf: {data, mediaType}}` | `{extractedText, imageCount, source}` |
+| POST | `/api/recipes/extract-from-image` | Admin | 30/h | `{images?: [{data, mediaType}] (≤5)}` xor `{pdf: {data, mediaType}}`; ≤ ~3.3 MB raw combined, else 413 | `{extractedText, imageCount, source}` |
 | POST | `/api/recipes/extract-from-url` | Admin | 30/h | `{url}` | `{extractedText, sourceUrl, sourceDomain}` |
 | GET | `/api/search` | Any | 30/min | `?q=&cuisine=&difficulty=&limit=` | `{results, weakResults, reranked, query, searchId, filters, pagination}` |
 | POST | `/api/search/click` | Any | – | `{searchId, recipeId, position}` | `{success: true}` |

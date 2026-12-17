@@ -2,6 +2,8 @@
 
 import { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
+import { readJsonResponse } from '@/lib/read-json-response';
+import { MAX_UPLOAD_BYTES, fitsUploadLimit, formatMegabytes } from '@/lib/upload-limits';
 import styles from './NewRecipeForm.module.css';
 
 type InputMode = 'text' | 'image' | 'url';
@@ -18,8 +20,9 @@ interface PdfData {
   data: string;
 }
 
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB per image
-const MAX_PDF_SIZE = 32 * 1024 * 1024; // 32MB — Anthropic PDF limit
+// Files are sent base64-encoded in one JSON request, so the real ceiling is the
+// hosting platform's request body limit, not Anthropic's. See upload-limits.ts.
+const UPLOAD_LIMIT_LABEL = formatMegabytes(MAX_UPLOAD_BYTES);
 
 export function NewRecipeForm() {
   const router = useRouter();
@@ -81,8 +84,11 @@ export function NewRecipeForm() {
         e.target.value = '';
         return;
       }
-      if (pdfFile.size > MAX_PDF_SIZE) {
-        setError(`${pdfFile.name} is too large. Maximum PDF size is 32MB`);
+      if (!fitsUploadLimit([pdfFile.size])) {
+        setError(
+          `${pdfFile.name} is ${formatMegabytes(pdfFile.size)}, over the ${UPLOAD_LIMIT_LABEL} upload limit. ` +
+            'Try a compressed PDF, photos of the pages, or paste the recipe text.'
+        );
         e.target.value = '';
         return;
       }
@@ -105,18 +111,23 @@ export function NewRecipeForm() {
       return;
     }
 
+    // All images go in one request, so the limit applies to their combined size.
+    if (!fitsUploadLimit(fileArray.map(f => f.size))) {
+      const total = fileArray.reduce((sum, f) => sum + f.size, 0);
+      setError(
+        `These images total ${formatMegabytes(total)}, over the ${UPLOAD_LIMIT_LABEL} upload limit. ` +
+          'Choose fewer or smaller images.'
+      );
+      e.target.value = '';
+      return;
+    }
+
     const imageDataArray: ImageData[] = [];
 
     for (const file of fileArray) {
       // Validate file type
       if (!file.type.startsWith('image/')) {
         setError(`${file.name} is not an image or PDF file`);
-        continue;
-      }
-
-      // Validate file size (max 10MB per image)
-      if (file.size > MAX_IMAGE_SIZE) {
-        setError(`${file.name} is too large. Maximum size is 10MB`);
         continue;
       }
 
@@ -188,7 +199,7 @@ export function NewRecipeForm() {
         body: JSON.stringify(requestBody),
       });
 
-      const data = await response.json();
+      const data = await readJsonResponse(response);
 
       if (!response.ok) {
         throw new Error(data.error || `Failed to extract text from ${sourceLabel}`);
@@ -224,7 +235,7 @@ export function NewRecipeForm() {
         body: JSON.stringify({ url: recipeUrl.trim() }),
       });
 
-      const data = await response.json();
+      const data = await readJsonResponse(response);
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to extract recipe from URL');
@@ -269,7 +280,7 @@ export function NewRecipeForm() {
         body: JSON.stringify({ recipeText: textToSubmit.trim() }),
       });
 
-      const data = await response.json();
+      const data = await readJsonResponse(response);
 
       if (!response.ok) {
         throw new Error(data.error || 'Failed to create recipe');
@@ -379,7 +390,7 @@ export function NewRecipeForm() {
                 <line x1="12" y1="3" x2="12" y2="15"></line>
               </svg>
               <span>Choose Images or PDF</span>
-              <span className={styles.fileInputHint}>JPG, PNG, GIF, WebP (max 5 images, 10MB each) or a single PDF (max 32MB)</span>
+              <span className={styles.fileInputHint}>JPG, PNG, GIF, WebP (max 5 images) or a single PDF, up to {UPLOAD_LIMIT_LABEL} in total</span>
             </label>
           </div>
 

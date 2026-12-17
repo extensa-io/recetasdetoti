@@ -91,6 +91,12 @@ deliberately (see `CONTEXT.md` section 9), so each one is a decision, not a bug.
   `.githooks/pre-push` is the only gate. A hook is bypassable with `--no-verify`
   and does not run on the Vercel side; there is no `.github/workflows` in this
   repo to catch that.
+- **Recipe uploads are capped at ~3.3 MB.** `extract-from-image` receives files
+  base64 in a JSON body, so Vercel's 4.5 MB function body limit caps uploads far
+  below Anthropic's 32 MB PDF limit (`src/lib/upload-limits.ts`). Uploading from
+  the browser straight to Vercel Blob and passing Claude a URL `document`/`image`
+  source would lift the cap; it needs `@vercel/blob`, a Blob store
+  (`BLOB_READ_WRITE_TOKEN`), and deleting files after extraction.
 
 ---
 

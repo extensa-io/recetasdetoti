@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { claudeRequest, messageText } from '@/lib/claude-model';
-import { requireAdmin, isDenied } from '@/lib/api-guard';
+import { requireAdmin, isDenied, readJsonBody } from '@/lib/api-guard';
+import { REQUEST_BODY_LIMIT_BYTES, UPLOAD_TOO_LARGE_MESSAGE } from '@/lib/upload-limits';
 import { rateLimit } from '@/lib/rate-limit';
 import { anthropic } from '@/lib/anthropic';
 
@@ -17,8 +18,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
-    const { images, pdf } = body;
+    // Production (Vercel) rejects bodies over the limit with a plain-text 413
+    // before this handler runs. Mirror it here so `next dev` behaves the same:
+    // check the header when present, then the encoded payload itself, since a
+    // request need not carry `content-length`.
+    const tooLarge = () =>
+      NextResponse.json({ success: false, error: UPLOAD_TOO_LARGE_MESSAGE }, { status: 413 });
+
+    if (Number(request.headers.get('content-length') ?? 0) > REQUEST_BODY_LIMIT_BYTES) {
+      return tooLarge();
+    }
+
+    const parsed = await readJsonBody<{ images?: any; pdf?: any }>(request);
+    if (!parsed.ok) return parsed.response;
+    const { images, pdf } = parsed.body;
+
+    const encodedBytes = [pdf, ...(Array.isArray(images) ? images : [])].reduce(
+      (sum: number, item: any) => sum + (typeof item?.data === 'string' ? item.data.length : 0),
+      0
+    );
+    if (encodedBytes > REQUEST_BODY_LIMIT_BYTES) {
+      return tooLarge();
+    }
 
     // Exactly one source: either a PDF document or one-to-five images.
     const hasImages = Array.isArray(images) && images.length > 0;
